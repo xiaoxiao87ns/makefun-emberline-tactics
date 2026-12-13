@@ -207,7 +207,7 @@ check('all 36 skills fire their effect', skillFails.length === 0, skillFails.joi
   const st = EL.createBattle(8, 3);
   const golem = st.units.find((u) => u.kind === 'golem');
   const before = golem.def.dmg;
-  golem.hp = 30; // maxHp 80 -> below half
+  golem.hp = 20; // below half of the Magma Golem's 46 HP
   const flipped = EL.checkBossPhase(golem);
   check('boss enrages below half HP', flipped === true && golem.bossPhase2 === true && golem.def.dmg === before + 4);
   check('boss phase fires only once', EL.checkBossPhase(golem) === false);
@@ -364,6 +364,276 @@ check('autopilot wins maps 1-3', endings[1] === 'victory' && endings[2] === 'vic
   const acted = st.units.filter((u) => u.team === 'enemy').every((u) => u.acted || !u.alive);
   check('enemy phase: every foe acted', acted);
   check('enemy phase advanced the turn', st.turn === 2, String(st.turn));
+}
+
+// --- counterattack (Round 2) ------------------------------------------------
+{
+  function counterDuel(seed) {
+    const st = EL.createBattle(1, seed);
+    st.beacons.forEach((b) => { b.hp = 0; });
+    const blade = st.units.find((u) => u.kind === 'blade');
+    const raider = st.units.find((u) => u.kind === 'raider');
+    // park everyone else in far corners so the duel tiles are clean
+    let spot = 0;
+    st.units.forEach((u) => {
+      if (u !== blade && u !== raider) { u.x = spot % 12; u.y = 8; spot++; if (u.x === 5 || u.x === 6) u.x += 3; }
+    });
+    blade.x = 5; blade.y = 4; blade.hp = blade.maxHp; blade.focus = 0;
+    raider.x = 6; raider.y = 4; raider.hp = raider.maxHp; raider.focus = 0;
+    EL.tileAt(st, 5, 4).h = 0; EL.tileAt(st, 6, 4).h = 0;
+    return { st, blade, raider };
+  }
+  {
+    const { st, blade, raider } = counterDuel(42);
+    const pv = EL.computePreview(st, blade, raider, null);
+    check('counter preview exists when defender in range', !!pv.counter, EL.counterLine(pv));
+    check('counter arithmetic exact: DMG 8-4=4', pv.counter && pv.counter.dmg === 4, EL.counterLine(pv));
+    check('counter line prints full arithmetic', EL.counterLine(pv).startsWith('COUNTER DMG 4 ='), EL.counterLine(pv));
+    // out of range: archer snipes the raider from 3 tiles - no counter
+    const archer = st.units.find((u) => u.kind === 'archer');
+    archer.x = 3; archer.y = 4; archer.hp = archer.maxHp;
+    const pv2 = EL.computePreview(st, archer, raider, null);
+    check('no counter when attacker out of defender range', pv2.counter === null && pv2.counterReason.includes('out of range'), EL.counterLine(pv2));
+  }
+  {
+    let sawCounterHit = false, sawNoCounterOnKill = false, sawNoCounterOnMiss = false, noDoubleCounter = true;
+    for (let seed = 1; seed <= 60 && !(sawCounterHit && sawNoCounterOnKill && sawNoCounterOnMiss); seed++) {
+      const d = counterDuel(seed);
+      const bladeHpBefore = d.blade.hp;
+      const res = EL.resolveStrike(d.st, d.blade, d.raider, null);
+      if (res.hit && d.raider.alive && res.counter && res.counter.hit) {
+        sawCounterHit = (bladeHpBefore - d.blade.hp) === res.counter.dmg;
+        if (res.counter.counter) noDoubleCounter = false;
+      }
+      if (res.hit && res.killed && res.counter === null) sawNoCounterOnKill = true;
+      if (!res.hit && res.counter === null) sawNoCounterOnMiss = true;
+    }
+    check('counterattack deals exact previewed damage', sawCounterHit);
+    // kill case: wound the raider to 3 HP so one landed blade strike (6 DMG) kills
+    for (let seed = 1; seed <= 60 && !sawNoCounterOnKill; seed++) {
+      const d = counterDuel(seed);
+      d.raider.hp = 3;
+      const res = EL.resolveStrike(d.st, d.blade, d.raider, null);
+      if (res.hit && res.killed && res.counter === null) sawNoCounterOnKill = true;
+    }
+    check('no counter when defender dies', sawNoCounterOnKill);
+    check('no counter when the strike misses', sawNoCounterOnMiss);
+    check('no counter-counter', noDoubleCounter);
+  }
+  {
+    // bosses counter too: blade pokes the Magma Golem at melee range
+    const st = EL.createBattle(8, 9);
+    st.beacons.forEach((b) => { b.hp = 0; });
+    const blade = st.units.find((u) => u.kind === 'blade');
+    const golem = st.units.find((u) => u.kind === 'golem');
+    let spot = 0;
+    st.units.forEach((u) => { if (u !== blade && u !== golem) { u.x = spot % 12; u.y = 8; spot++; } });
+    blade.x = 5; blade.y = 1; golem.x = 6; golem.y = 1;
+    EL.tileAt(st, 5, 1).h = 0; EL.tileAt(st, 6, 1).h = 0;
+    const pv = EL.computePreview(st, blade, golem, null);
+    check('boss counters at melee range (DMG 10-4=6)', !!pv.counter && pv.counter.dmg === 6, EL.counterLine(pv));
+  }
+}
+
+// --- enemy AI skills + kiting (Round 2) ---------------------------------------
+{
+  // Brute heavy slam: power-surge on an adjacent player
+  const st = EL.createBattle(3, 32);
+  st.beacons.forEach((b) => { b.hp = 0; });
+  const brute = st.units.find((u) => u.kind === 'brute');
+  const pyro = st.units.find((u) => u.kind === 'pyro');
+  let spot = 0;
+  st.units.forEach((u) => {
+    if (u !== brute && u !== pyro) { u.x = spot % 12; u.y = (u.team === 'player' ? 8 : 0); spot++; }
+  });
+  brute.x = 5; brute.y = 1; brute.focus = 6; brute.hp = brute.maxHp;
+  pyro.x = 5; pyro.y = 2; pyro.hp = pyro.maxHp;
+  const plan = EL.planEnemyTurn(st, brute);
+  check('AI: Cinder Brute plans Heavy Slam (Power Surge)', plan.skill && plan.skill.id === 'power-surge', plan.skill && plan.skill.id);
+  const res = EL.executeEnemyPlan(st, plan);
+  check('AI: brute skill fires in execution', !!res.skillUsed && st.log.some((l) => l.includes('Power Surge')));
+  check('AI: brute focus was spent', brute.focus === 3, String(brute.focus));
+}
+{
+  // Acolyte bolt at range 2: fire-lance
+  const st = EL.createBattle(1, 33);
+  st.beacons.forEach((b) => { b.hp = 0; });
+  const acolyte = st.units.find((u) => u.kind === 'acolyte');
+  const blade = st.units.find((u) => u.kind === 'blade');
+  let spot = 0;
+  st.units.forEach((u) => {
+    if (u !== acolyte && u !== blade) { u.x = spot % 12; u.y = (u.team === 'player' ? 8 : 0); spot++; }
+  });
+  acolyte.x = 6; acolyte.y = 2; acolyte.focus = 6;
+  blade.x = 6; blade.y = 4; blade.hp = blade.maxHp;
+  const plan = EL.planEnemyTurn(st, acolyte);
+  check('AI: Ember Acolyte plans Fire Lance at range', plan.skill && plan.skill.id === 'fire-lance' && plan.target === blade,
+    (plan.skill && plan.skill.id) + ' target=' + (plan.target && plan.target.kind));
+}
+{
+  // Shaman heals the most-hurt ally
+  const st = EL.createBattle(5, 34);
+  const shaman = st.units.find((u) => u.kind === 'shaman');
+  const raider = st.units.find((u) => u.kind === 'raider');
+  const stinger = st.units.find((u) => u.kind === 'stinger');
+  raider.x = 10; raider.y = 5; raider.hp = 6;    // 6/20 = 30% - most hurt
+  stinger.x = 10; stinger.y = 3; stinger.hp = 10; // 10/17 = 59%
+  const plan = EL.planEnemyTurn(st, shaman);
+  check('AI: Shaman targets most-hurt ally', plan.healTarget === raider, plan.healTarget && plan.healTarget.kind);
+}
+{
+  // Kiting: a Longshot with a melee unit adjacent steps away before firing
+  const st = EL.createBattle(1, 35);
+  st.beacons.forEach((b) => { b.hp = 0; });
+  const longshot = st.units.find((u) => u.kind === 'longshot');
+  const blade = st.units.find((u) => u.kind === 'blade');
+  let spot = 0;
+  st.units.forEach((u) => {
+    if (u !== longshot && u !== blade) { u.x = spot % 12; u.y = (u.team === 'player' ? 8 : 0); spot++; }
+  });
+  longshot.x = 10; longshot.y = 1; longshot.focus = 0;
+  blade.x = 9; blade.y = 1; blade.hp = blade.maxHp;
+  const plan = EL.planEnemyTurn(st, longshot);
+  const destDist = plan.moveTo ? EL.manhattan(plan.moveTo.x, plan.moveTo.y, blade.x, blade.y) : -1;
+  check('AI: ranged foe kites away from adjacent melee', plan.target === blade && destDist >= 2,
+    'moveTo=' + (plan.moveTo && plan.moveTo.x + ',' + plan.moveTo.y) + ' dist=' + destDist);
+}
+{
+  // Foe skills actually fire during a simulated map (map 3 has Brute+Acolyte)
+  const st = EL.createBattle(3, 1051);
+  let guard = 0, fired = false;
+  while (!st.over && guard++ < 12) {
+    autopilotTurn(st);
+    if (st.over) break;
+    if (EL.checkEnd(st)) break;
+    const before = st.log.length;
+    EL.runEnemyPhase(st);
+    if (st.log.slice(before).some((l) => /Power Surge|Fire Lance|Rune Blast|Deadeye Shot|Shadow Strike|Crippling Shot/.test(l))) fired = true;
+  }
+  check('foe skills fire in a simulated map', fired);
+}
+
+// --- boss phase 2 summons (Round 2) -------------------------------------------
+{
+  const st = EL.createBattle(8, 3);
+  const golem = st.units.find((u) => u.kind === 'golem');
+  const before = st.units.length;
+  golem.hp = 20; // below half of 46
+  const flipped = EL.checkBossPhase(golem, st);
+  const summons = st.units.filter((u) => u.id.indexOf('sum') === 0);
+  check('boss phase 2 summons 2 minions', flipped && st.units.length === before + 2 && summons.length === 2);
+  check('summons alive near the boss', summons.every((m) => m.alive && EL.manhattan(m.x, m.y, golem.x, golem.y) <= 2));
+  check('phase 2 announced in the log', st.log.some((l) => l.includes('PHASE 2')));
+  check('boss phase 2 entity fires only once', EL.checkBossPhase(golem, st) === false && st.units.length === before + 2);
+  // board cap: fill the board, the second boss phases without spawning
+  const tyrant = st.units.find((u) => u.kind === 'tyrant');
+  tyrant.hp = 15;
+  while (st.units.length < EL.MAX_BOARD_UNITS) {
+    st.units.push(EL.makeUnit('dummy' + st.units.length, 'enemy', 'raider', EL.ENEMY_BY_ID.raider, 0, 0));
+  }
+  const n0 = st.units.length;
+  const flipped2 = EL.checkBossPhase(tyrant, st);
+  check('summon cap holds at MAX_BOARD_UNITS', flipped2 && tyrant.bossPhase2 === true && st.units.length === n0);
+}
+
+// --- map 8 defensive policy wins (Round 2 balance) ------------------------------
+function chainedAt(st, x, y) {
+  return st.beacons.some((b) => b.hp > 0 && EL.manhattan(x, y, b.x, b.y) <= EL.CHAIN_RANGE);
+}
+function dangerAt(st, x, y, foes) {
+  let danger = 0;
+  foes.forEach((f) => {
+    if (!f.alive) return;
+    const d = EL.manhattan(x, y, f.x, f.y);
+    const reach = f.def.move + f.def.maxR + (chainedAt(st, f.x, f.y) ? EL.CHAIN_RANGE_BONUS : 0);
+    if (d <= reach) danger += f.def.dmg * (f.def.hit / 100);
+  });
+  return danger;
+}
+function defensiveTurn(st) {
+  const players = EL.aliveUnits(st, 'player').filter((u) => !u.acted);
+  for (const u of players) {
+    if (!u.alive || u.acted || st.over) continue;
+    if (u.kind === 'cleric' && u.focus >= 2) {
+      const wounded = EL.aliveUnits(st, 'player').filter((a) => a.hp < a.maxHp)
+        .sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp))[0];
+      if (wounded) {
+        const reach0 = EL.computeReach(st, u);
+        const near = EL.reachableTiles(st, u, reach0)
+          .filter((t) => EL.manhattan(t.x, t.y, wounded.x, wounded.y) <= 2)
+          .sort((a, b) => a.cost - b.cost)[0];
+        if (near) {
+          EL.moveUnitTo(st, u, near.x, near.y);
+          if (u.alive) { EL.useSupportSkill(st, u, wounded, EL.SKILL_BY_ID['mending-light']); continue; }
+        }
+      }
+    }
+    const reach = EL.computeReach(st, u);
+    const foes = EL.aliveUnits(st, 'enemy');
+    const targets = foes.slice().sort((a, b) => ((b.def.boss ? 1 : 0) - (a.def.boss ? 1 : 0)) || a.hp - b.hp);
+    let best = null;
+    for (const e of targets) {
+      const bt = EL.bestTileVs(st, u, e, reach);
+      if (!bt) continue;
+      const danger = dangerAt(st, bt.x, bt.y, foes);
+      const tile = EL.tileAt(st, bt.x, bt.y);
+      let score = bt.score - danger * 0.75 + (chainedAt(st, bt.x, bt.y) ? 4 : 0) +
+        EL.TERRAINS[tile.terrain].defBonus * 1.5 + tile.h * 1.5 + (e.def.boss ? 8 : 0);
+      const pv = EL.computePreview(st, u, e, null, { x: bt.x, y: bt.y });
+      if (pv.counter) score -= pv.counter.dmg * pv.counter.hit / 100 * 0.5;
+      if (!best || score > best.score) best = { tile: bt, target: e, score: score, danger: danger };
+    }
+    if (best && (best.danger < u.hp * 1.2 || best.score > 2)) {
+      EL.moveUnitTo(st, u, best.tile.x, best.tile.y);
+      if (!u.alive) continue;
+      let skill = null;
+      if (u.focus >= 2) {
+        const strikes = EL.skillsFor(u).filter((s) => EL.isStrikeSkill(s) && u.focus >= s.cost)
+          .sort((a, b) => (b.dmg || 0) - (a.dmg || 0));
+        skill = strikes[0] || null;
+        if (skill) {
+          const sr = EL.skillRange(u, skill);
+          const d = EL.manhattan(u.x, u.y, best.target.x, best.target.y);
+          if (d < sr.min || d > sr.max) skill = null;
+        }
+      }
+      if (best.target.alive) EL.playerAttack(st, u, best.target, skill);
+      else if (u.alive) EL.waitUnit(st, u);
+    } else {
+      const nearest = foes.slice().sort((a, b) => EL.manhattan(u.x, u.y, a.x, a.y) - EL.manhattan(u.x, u.y, b.x, b.y))[0];
+      let bestTile = null, bestKey = -1e9;
+      EL.reachableTiles(st, u, reach).forEach((t) => {
+        const tile = EL.tileAt(st, t.x, t.y);
+        const key = -dangerAt(st, t.x, t.y, foes) + (chainedAt(st, t.x, t.y) ? 4 : 0) +
+          EL.TERRAINS[tile.terrain].defBonus * 1.5 + tile.h * 1.5 -
+          EL.manhattan(t.x, t.y, nearest.x, nearest.y) * 0.35 - t.cost * 0.05;
+        if (key > bestKey) { bestKey = key; bestTile = t; }
+      });
+      if (bestTile) EL.moveUnitTo(st, u, bestTile.x, bestTile.y);
+      if (u.alive) EL.waitUnit(st, u);
+    }
+  }
+}
+function playDefensive(mapId, seed, maxTurns) {
+  const st = EL.createBattle(mapId, seed);
+  let guard = 0;
+  while (!st.over && guard++ < (maxTurns || 25)) {
+    defensiveTurn(st);
+    if (st.over) break;
+    EL.updateCapture(st);
+    if (EL.checkEnd(st)) break;
+    EL.runEnemyPhase(st);
+  }
+  return st;
+}
+{
+  const dst = playDefensive(8, 1136, 15);
+  check('defensive/chain policy WINS map 8 in ' + dst.turn + ' turns (cap 15)', dst.result === 'victory' && dst.turn <= 15,
+    'result=' + dst.result + ' turn=' + dst.turn);
+  const greedyLine = endings[8];
+  const greedyTurns = parseInt(greedyLine.split(' in ')[1], 10);
+  check('greedy autopilot is not wiped early on map 8 (' + greedyLine + ')',
+    greedyLine.indexOf('victory') === 0 || greedyTurns > 3, greedyLine);
 }
 
 console.log(failures === 0 ? 'ALL TESTS PASSED' : failures + ' TEST(S) FAILED');

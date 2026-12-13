@@ -16,7 +16,9 @@ armor - so every decision is made with the numbers on the table.
   drawn as you hover). Click an enemy in range to attack directly.
 - **Hover an enemy** to see the exact preview: `DMG 14 = 9 base +3 height
   +4 chain -2 armor` and `HIT 85% = 90 base -20 cover +15 height ...`.
-  Misses explain themselves (`MISSED: cover -20%, ...`).
+  Misses explain themselves (`MISSED: cover -20%, ...`). A surviving
+  defender inside whose range you stand **counterattacks once** - the
+  `COUNTER` line prices that reply before you commit.
 - **Toolbar / keys:** `1` Attack · `2` Skill · `3` Wait · `4` Undo move ·
   `Tab` cycles skills · arrow keys move the cursor · `Enter` confirms ·
   right-click cancels · `Esc`/`P` pause · `M` mute · `F` fullscreen.
@@ -48,7 +50,9 @@ ground units that end their move on them; height adds damage and accuracy.
   Crossbow Sniper, Pyro Knight
 - **36 skills** - 24 class skills (2 per class) + 12 shared tactics skills
 - **14 foes** - 11 enemy kinds (Raider to Deadeye) plus **3 bosses**:
-  Ember Tyrant, Cinder Queen, Magma Golem (each enrages below half HP)
+  Ember Tyrant, Cinder Queen, Magma Golem (each enrages below half HP
+  and summons minions onto marked tiles; foe brutes slam, acolytes bolt,
+  shamans mend their most-hurt ally, ranged foes kite away from melee)
 - **6 terrains** - Plain, Forest, Ruins, Road, Water, Ember Vent
 
 ## Source layout
