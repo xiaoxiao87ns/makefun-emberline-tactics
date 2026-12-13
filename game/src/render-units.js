@@ -18,7 +18,7 @@
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(flip ? -s : s, s);
-    ctx.lineWidth = 0.14;
+    ctx.lineWidth = 0.18;
     ctx.strokeStyle = '#241a12';
     if (kind === 'twin-blades') {
       ctx.fillStyle = '#dfe9f5';
@@ -95,7 +95,7 @@
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
-    ctx.lineWidth = 0.12;
+    ctx.lineWidth = 0.16;
     ctx.strokeStyle = '#241a12';
     if (kind === 'scarf') {
       ctx.fillStyle = accent;
@@ -151,13 +151,13 @@
   EL.drawUnit = function (ctx, unit, cx, cy, tile, opts) {
     opts = opts || {};
     var def = unit.def;
-    var s = tile * 0.27 * (opts.scale || 1);
+    var s = tile * 0.30 * (opts.scale || 1);
     var bob = Math.sin((unit.bobPhase || 0) + (opts.time || 0) * 0.004) * tile * 0.015;
     var gy = cy + tile * 0.34;
 
     // grounded shadow
     ctx.save();
-    ctx.fillStyle = 'rgba(20,16,8,0.35)';
+    ctx.fillStyle = 'rgba(20,16,8,0.45)';
     ctx.beginPath();
     ctx.ellipse(cx, gy, tile * 0.34, tile * 0.11, 0, 0, 6.29);
     ctx.fill();
@@ -165,10 +165,10 @@
 
     // team ring
     ctx.save();
-    ctx.strokeStyle = unit.team === 'player' ? '#27e0ff' : '#ff4040';
-    ctx.lineWidth = Math.max(2, tile * 0.045);
+    ctx.strokeStyle = unit.team === 'player' ? '#00e5ff' : '#ff2222';
+    ctx.lineWidth = Math.max(2, tile * 0.06);
     ctx.beginPath();
-    ctx.ellipse(cx, gy - tile * 0.02, tile * 0.36, tile * 0.13, 0, 0, 6.29);
+    ctx.ellipse(cx, gy - tile * 0.02, tile * 0.38, tile * 0.14, 0, 0, 6.29);
     ctx.stroke();
     ctx.restore();
 
@@ -199,13 +199,13 @@
       ctx.globalCompositeOperation = 'lighter';
     }
     ctx.strokeStyle = '#241a12';
-    ctx.lineWidth = 0.11 * s;
+    ctx.lineWidth = 0.17 * s;
     // cape behind the torso for cloaked / flying / blade classes: bulk that
     // makes the silhouette read at thumbnail size
     var caped = def.fly || def.weapon === 'twin-blades' || def.weapon === 'dagger' ||
       def.weapon === 'flame-sword' || def.weapon === 'lance' || def.helm === 'hood';
     if (caped) {
-      ctx.fillStyle = shade(def.color, -55);
+      ctx.fillStyle = shade(def.color, -40);
       ctx.beginPath();
       ctx.moveTo(-0.8 * s, -0.5 * s);
       ctx.lineTo(-1.35 * s, 1.45 * s);
@@ -219,8 +219,8 @@
     ctx.fillRect(0.16 * s, 0.95 * s, 0.52 * s, 0.78 * s);
     ctx.strokeRect(-0.68 * s, 0.95 * s, 0.52 * s, 0.78 * s);
     ctx.strokeRect(0.16 * s, 0.95 * s, 0.52 * s, 0.78 * s);
-    // torso (broad shoulders)
-    ctx.fillStyle = def.color;
+    // torso (broad shoulders), brightened a notch so team colors pop small
+    ctx.fillStyle = shade(def.color, 16);
     ctx.beginPath();
     ctx.moveTo(-1.02 * s, 1.02 * s);
     ctx.lineTo(-0.88 * s, -0.5 * s);
@@ -281,7 +281,7 @@
     // HP bar (only when damaged or boss), above the taller sprite
     if (unit.alive && (unit.hp < unit.maxHp || def.boss)) {
       var bw = tile * 0.66, bh = Math.max(4, tile * 0.1);
-      var bx = cx - bw / 2, by = cy - tile * 0.95;
+      var bx = cx - bw / 2, by = cy - tile * 1.0;
       ctx.save();
       ctx.fillStyle = 'rgba(10,10,14,0.8)';
       ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
@@ -315,7 +315,7 @@
     ctx.restore();
     EL.drawUnit(ctx, unit, x, y + size * 0.14, size * 0.92, {});
     ctx.save();
-    ctx.strokeStyle = unit.team === 'player' ? '#27e0ff' : '#ff4040';
+    ctx.strokeStyle = unit.team === 'player' ? '#00e5ff' : '#ff2222';
     ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.arc(x, y, size / 2, 0, 6.29); ctx.stroke();
     ctx.restore();

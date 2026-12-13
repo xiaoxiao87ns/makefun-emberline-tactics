@@ -161,7 +161,11 @@
       ctx.fillText('CRIT ' + pv.crit + '% · range ' + pv.dist, x + 24, cy + 122);
       var counterLine = EL.counterLine(pv);
       fitFont(counterLine, 20, 13, 'bold');
-      ctx.fillStyle = pv.counter ? '#ff9a5e' : '#8a93ad';
+      if (pv.counter) {
+        ctx.strokeStyle = '#1a0d05'; ctx.lineWidth = 4;
+        ctx.strokeText(counterLine, x + 24, cy + 146);
+      }
+      ctx.fillStyle = pv.counter ? '#ffb03e' : '#8a93ad';
       ctx.fillText(counterLine, x + 24, cy + 146);
     } else {
       ctx.fillStyle = '#cfd8ff';
@@ -229,19 +233,94 @@
     ctx.restore();
   };
 
+  // Expanding impact rings on the target tile; crits get a double ring
+  // plus a rotating starburst so they read as a distinct event.
+  EL.drawImpactFx = function (ctx, fx, layout) {
+    if (!fx || !fx.length) return;
+    var t = layout.tile;
+    ctx.save();
+    fx.forEach(function (f) {
+      var frac = Math.min(1, f.t / f.dur);
+      var c = EL.tileCenter(layout, f.x, f.y);
+      var cy = c.cy - t * 0.05;
+      var r = t * (0.18 + frac * (f.crit ? 0.55 : 0.4));
+      ctx.globalAlpha = Math.max(0, 1 - frac);
+      ctx.strokeStyle = f.color;
+      ctx.lineWidth = Math.max(2, t * (f.crit ? 0.09 : 0.055));
+      ctx.beginPath(); ctx.ellipse(c.cx, cy, r, r * 0.72, 0, 0, 6.29); ctx.stroke();
+      if (f.crit) {
+        ctx.beginPath(); ctx.ellipse(c.cx, cy, r * 0.62, r * 0.45, 0, 0, 6.29); ctx.stroke();
+        ctx.lineWidth = Math.max(2, t * 0.05);
+        for (var i = 0; i < 8; i++) {
+          var a = i * Math.PI / 4 + frac * 0.6;
+          ctx.beginPath();
+          ctx.moveTo(c.cx + Math.cos(a) * r * 0.7, cy + Math.sin(a) * r * 0.5);
+          ctx.lineTo(c.cx + Math.cos(a) * r * 1.15, cy + Math.sin(a) * r * 0.85);
+          ctx.stroke();
+        }
+      }
+    });
+    ctx.restore();
+  };
+
+  // Projectile streaks for ranged attacks: a bright head with a fading
+  // tail travelling attacker -> target over the lunge duration.
+  EL.drawStreaks = function (ctx, streaks, layout) {
+    if (!streaks || !streaks.length) return;
+    var t = layout.tile;
+    ctx.save();
+    ctx.lineCap = 'round';
+    streaks.forEach(function (s) {
+      var frac = Math.min(1, s.t / s.dur);
+      var a = EL.tileCenter(layout, s.ax, s.ay), b = EL.tileCenter(layout, s.bx, s.by);
+      var ay = a.cy - t * 0.25, by = b.cy - t * 0.25;
+      var hx = a.cx + (b.cx - a.cx) * frac, hy = ay + (by - ay) * frac;
+      var tailFrac = Math.max(0, frac - 0.45);
+      var txp = a.cx + (b.cx - a.cx) * tailFrac, typ = ay + (by - ay) * tailFrac;
+      ctx.globalAlpha = 0.35;
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = Math.max(2, t * 0.07);
+      ctx.beginPath(); ctx.moveTo(txp, typ); ctx.lineTo(hx, hy); ctx.stroke();
+      ctx.globalAlpha = 0.95;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1.5, t * 0.035);
+      ctx.beginPath(); ctx.moveTo(txp, typ); ctx.lineTo(hx, hy); ctx.stroke();
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = s.color;
+      ctx.beginPath(); ctx.arc(hx, hy, Math.max(2, t * (s.crit ? 0.1 : 0.07)), 0, 6.29); ctx.fill();
+    });
+    ctx.restore();
+  };
+
   EL.drawDamagePops = function (ctx, pops, layout) {
     ctx.save();
     ctx.textAlign = 'center';
     pops.forEach(function (p) {
       var c = EL.tileCenter(layout, p.x, p.y);
       var rise = (1 - p.life) * 46;
+      var px = c.cx + (p.dx || 0), py = c.cy - 18 - rise;
       ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.6));
-      ctx.font = 'bold ' + (p.big ? 34 : 24) + 'px sans-serif';
+      if (p.crit) {
+        // gold starburst behind the bigger crit number
+        ctx.save();
+        ctx.translate(px, py - 12);
+        ctx.fillStyle = 'rgba(255,180,20,0.55)';
+        ctx.beginPath();
+        for (var i = 0; i < 16; i++) {
+          var a = i * Math.PI / 8;
+          var rr2 = i % 2 === 0 ? 52 : 30;
+          var sx = Math.cos(a) * rr2, sy = Math.sin(a) * rr2 * 0.62;
+          if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+      ctx.font = 'bold ' + (p.crit ? 40 : p.big ? 34 : 24) + 'px sans-serif';
       ctx.fillStyle = p.color || '#fff';
       ctx.strokeStyle = 'rgba(10,8,4,0.85)';
       ctx.lineWidth = 5;
-      ctx.strokeText(p.text, c.cx + (p.dx || 0), c.cy - 18 - rise);
-      ctx.fillText(p.text, c.cx + (p.dx || 0), c.cy - 18 - rise);
+      ctx.strokeText(p.text, px, py);
+      ctx.fillText(p.text, px, py);
     });
     ctx.restore();
   };

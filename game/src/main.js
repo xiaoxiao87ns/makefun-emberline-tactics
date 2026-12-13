@@ -17,6 +17,7 @@
     chosenSkill: null, skillIndex: 0,
     undoPos: null, message: '', busy: false,
     pops: [], tweens: [], unitPositions: {},
+    hitStopMs: 0, shake: 0, fx: [], streaks: [],
     enemyQueue: [], enemyTimer: 0,
     cursorTile: { x: 5, y: 4 }
   };
@@ -25,9 +26,38 @@
   function layout() { return EL.boardLayout(app.state.map); }
   function tileCenterPx(x, y) { var l = layout(); return EL.tileCenter(l, x, y); }
 
-  app.addPop = function (x, y, text, color, big) {
-    app.pops.push({ x: x, y: y, text: text, color: color || '#fff', big: !!big, life: 1, dx: (Math.random() - 0.5) * 18 });
+  app.addPop = function (x, y, text, color, big, crit) {
+    app.pops.push({ x: x, y: y, text: text, color: color || '#fff', big: !!big, crit: !!crit, life: 1, dx: (Math.random() - 0.5) * 18 });
   };
+
+  // --- feel layer (visual only: timers never touch logic or the game RNG) ---
+  app.addHitStop = function (ms) { app.hitStopMs = Math.max(app.hitStopMs, ms); };
+  app.addShake = function (amt) { app.shake = Math.min(1, app.shake + amt); };
+  app.addImpact = function (x, y, color, crit) {
+    app.fx.push({ x: x, y: y, t: 0, dur: crit ? 360 : 260, color: color || '#fff', crit: !!crit });
+    if (app.fx.length > 24) app.fx.splice(0, app.fx.length - 24);
+  };
+  app.addStreak = function (ax, ay, bx, by, color, crit) {
+    app.streaks.push({ ax: ax, ay: ay, bx: bx, by: by, t: 0, dur: 240, color: color || '#fff', crit: !!crit });
+    if (app.streaks.length > 12) app.streaks.splice(0, app.streaks.length - 12);
+  };
+
+  // One strike's worth of impact feedback: a travelling streak for ranged
+  // shots, an expanding ring on the target tile for hits, and hit-stop +
+  // trauma shake on crits, boss hits and kills.
+  function strikeFx(attacker, target, hit, crit, killed) {
+    var dist = EL.manhattan(attacker.x, attacker.y, target.x, target.y);
+    if (dist >= 2) {
+      app.addStreak(attacker.x, attacker.y, target.x, target.y,
+        crit ? '#ffd23e' : (attacker.team === 'player' ? '#7fe8ff' : '#ff8a7a'), crit);
+    }
+    if (!hit) return;
+    app.addImpact(target.x, target.y, crit ? '#ffd23e' : '#ffffff', crit);
+    var isBoss = !!(target.def && target.def.boss);
+    if (crit) { app.addHitStop(60); app.addShake(0.5); }
+    if (isBoss) { app.addHitStop(50); app.addShake(0.35); }
+    if (killed) { app.addHitStop(70); app.addShake(isBoss ? 1 : 0.75); }
+  }
 
   // Attack lunge: a short visual dash toward the target and back (logic
   // position untouched; only the render position in app.unitPositions).
@@ -48,7 +78,8 @@
     if (c.hit) {
       attackerUnit.flash = 1;
       EL.sfx(c.crit ? 'crit' : 'hit');
-      appRef.addPop(attackerUnit.x, attackerUnit.y, (c.crit ? 'CRIT ' : '') + '-' + c.dmg + ' COUNTER', '#ff9a5e', c.crit);
+      strikeFx(defenderUnit, attackerUnit, true, c.crit, !attackerUnit.alive);
+      appRef.addPop(attackerUnit.x, attackerUnit.y, (c.crit ? 'CRIT ' : '') + '-' + c.dmg + ' COUNTER', '#ff9a5e', c.crit, c.crit);
       if (!attackerUnit.alive) { EL.sfx('death'); appRef.addPop(attackerUnit.x, attackerUnit.y, 'KO', '#ff4040', true); }
     } else {
       appRef.addPop(attackerUnit.x, attackerUnit.y, 'COUNTER MISS', '#7fe8ff', false);
@@ -64,6 +95,7 @@
     app.chosenSkill = null; app.skillIndex = 0;
     app.undoPos = null; app.busy = false;
     app.pops = []; app.tweens = []; app.unitPositions = {};
+    app.hitStopMs = 0; app.shake = 0; app.fx = []; app.streaks = [];
     app.enemyQueue = []; app.enemyTimer = 0;
     app.cursorTile = { x: 5, y: 4 };
     app.message = 'Click a blue unit, then a blue tile. Hover an enemy to preview.';
@@ -194,16 +226,18 @@
     sel.acted = true;
     app.lunge(sel, target.x, target.y);
     if (!wasPhase2 && target.bossPhase2 && target.alive) {
+      app.addShake(0.4); app.addHitStop(50);
       app.addPop(target.x, target.y, 'PHASE 2!', '#ff2e2e', true);
       (target.phase2Spawns || []).forEach(function (sp) { app.addPop(sp.x, sp.y, 'SUMMON', '#ff2e2e', false); });
     }
     if (result.hit) {
       target.flash = 1;
       EL.sfx(result.crit ? 'crit' : 'hit');
-      app.addPop(target.x, target.y, (result.crit ? 'CRIT ' : '') + '-' + result.dmg, result.crit ? '#ffd23e' : '#fff', result.crit);
+      app.addPop(target.x, target.y, (result.crit ? 'CRIT ' : '') + '-' + result.dmg, result.crit ? '#ffd23e' : '#fff', result.crit, result.crit);
       if (result.killed) { EL.sfx('death'); app.addPop(target.x, target.y, 'KO', '#ff4040', true); }
       result.blastHits.forEach(function (bh) {
         bh.unit.flash = 1;
+        app.addImpact(bh.unit.x, bh.unit.y, '#ffb03e', false);
         app.addPop(bh.unit.x, bh.unit.y, '-' + bh.dmg, '#ffb03e', false);
       });
     } else {
@@ -211,6 +245,7 @@
       app.addPop(target.x, target.y, 'MISS', '#7fe8ff', false);
       app.addPop(target.x, target.y, result.missReason, '#7fe8ff', false);
     }
+    strikeFx(sel, target, result.hit, result.crit, result.killed);
     counterPops(app, target, sel, result);
     if (sel.leveledUp) { sel.leveledUp = false; EL.sfx('levelup'); app.addPop(sel.x, sel.y, 'LEVEL UP!', '#3ee06e', true); }
     app.message = result.hit ? (result.crit ? 'Critical hit! ' : 'Hit for ' + result.dmg + '.') : result.missReason;
@@ -284,10 +319,12 @@
           if (res.strike.hit) {
             tgt.flash = 1;
             EL.sfx(res.strike.crit ? 'crit' : 'hit');
-            app.addPop(tgt.x, tgt.y, (res.strike.crit ? 'CRIT ' : '') + '-' + res.strike.dmg, '#ff8a7a', res.strike.crit);
+            strikeFx(unit, tgt, true, res.strike.crit, res.strike.killed);
+            app.addPop(tgt.x, tgt.y, (res.strike.crit ? 'CRIT ' : '') + '-' + res.strike.dmg, '#ff8a7a', res.strike.crit, res.strike.crit);
             if (res.strike.killed) { EL.sfx('death'); app.addPop(tgt.x, tgt.y, 'KO', '#ff4040', true); }
           } else {
             EL.sfx('miss');
+            strikeFx(unit, tgt, false, false, false);
             app.addPop(tgt.x, tgt.y, 'MISS', '#7fe8ff', false);
             app.addPop(tgt.x, tgt.y, res.strike.missReason, '#7fe8ff', false);
           }
@@ -301,6 +338,7 @@
           app.addPop(plan.beacon.x, plan.beacon.y, res.beaconHit.destroyed ? 'BEACON DOWN' : '-' + res.beaconHit.dmg, '#ffb03e', res.beaconHit.destroyed);
         }
         if (unit.bossPhase2 && plan.bossWasPhase2 !== true && unit.def.boss) {
+          app.addShake(0.4); app.addHitStop(50);
           app.addPop(unit.x, unit.y, 'PHASE 2: ENRAGED!', '#ff2e2e', true);
           (unit.phase2Spawns || []).forEach(function (sp) {
             app.addPop(sp.x, sp.y, 'SUMMON', '#ff2e2e', false);
@@ -358,7 +396,7 @@
       return;
     }
     if (app.screen === 'settlement') { app.screen = 'select'; return; }
-    if (app.screen !== 'battle' || app.busy || app.state.paused) return;
+    if (app.screen !== 'battle' || app.busy || app.state.paused || app.hitStopMs > 0) return;
     // HUD buttons first
     for (var j = 0; j < EL.hudButtons.length; j++) {
       var hb = EL.hudButtons[j];
@@ -450,7 +488,7 @@
   };
 
   app.onActionKey = function (action) {
-    if (app.screen !== 'battle' || app.busy || app.state.paused) return;
+    if (app.screen !== 'battle' || app.busy || app.state.paused || app.hitStopMs > 0) return;
     var st = app.state, sel = app.selected;
     if (action === 'undo') {
       if (sel && app.undoPos && !sel.acted) {
@@ -538,7 +576,7 @@
   app.onConfirmKey = function () {
     if (app.screen === 'settlement') { app.screen = 'select'; return; }
     if (app.screen === 'select') return;
-    if (app.screen === 'battle' && app.hoverTile && !app.busy && !app.state.paused) {
+    if (app.screen === 'battle' && app.hoverTile && !app.busy && !app.state.paused && !app.hitStopMs) {
       app.handleTileClick(app.hoverTile.x, app.hoverTile.y);
     }
   };
@@ -555,11 +593,22 @@
 
   // --- per-frame update ------------------------------------------------
   app.update = function (dtMs) {
-    app.time += dtMs;
+    // Hit-stop: burn real milliseconds first; the sim/visual clocks below
+    // only advance by the remainder, so a 60ms freeze delays animation
+    // without changing any logic outcome. Shake trauma decays in real time.
+    var effDt = dtMs;
+    if (app.hitStopMs > 0) {
+      var consumed = Math.min(app.hitStopMs, dtMs);
+      app.hitStopMs -= consumed;
+      effDt = dtMs - consumed;
+    }
+    if (app.shake > 0) app.shake = Math.max(0, app.shake - dtMs / 320);
+    if (effDt <= 0) return;
+    app.time += effDt;
     // tweens
     for (var i = app.tweens.length - 1; i >= 0; i--) {
       var tw = app.tweens[i];
-      tw.t += dtMs;
+      tw.t += effDt;
       var frac = Math.min(1, tw.t / tw.dur);
       var segFloat = frac * (tw.path.length - 1);
       var seg = Math.floor(segFloat);
@@ -577,14 +626,23 @@
     }
     // pops decay
     for (var j = app.pops.length - 1; j >= 0; j--) {
-      app.pops[j].life -= dtMs / 1100;
+      app.pops[j].life -= effDt / 1100;
       if (app.pops[j].life <= 0) app.pops.splice(j, 1);
     }
+    // impact rings + projectile streaks decay
+    for (var k = app.fx.length - 1; k >= 0; k--) {
+      app.fx[k].t += effDt;
+      if (app.fx[k].t >= app.fx[k].dur) app.fx.splice(k, 1);
+    }
+    for (var m = app.streaks.length - 1; m >= 0; m--) {
+      app.streaks[m].t += effDt;
+      if (app.streaks[m].t >= app.streaks[m].dur) app.streaks.splice(m, 1);
+    }
     // unit flashes decay
-    if (app.state) app.state.units.forEach(function (u) { if (u.flash > 0) u.flash = Math.max(0, u.flash - dtMs / 300); });
+    if (app.state) app.state.units.forEach(function (u) { if (u.flash > 0) u.flash = Math.max(0, u.flash - effDt / 300); });
     // enemy phase stepping
     if (app.screen === 'battle' && app.state && app.state.phase === 'enemy' && !app.state.paused && !app.busy && !app.state.over) {
-      app.enemyTimer -= dtMs;
+      app.enemyTimer -= effDt;
       if (app.enemyTimer <= 0) app.stepEnemy();
     }
   };
@@ -628,6 +686,12 @@
     if (!app.state) return;
     var st = app.state;
     var lay = layout();
+    // trauma shake: whole scene offset, capped at 4px, visual only
+    ctx.save();
+    if (app.shake > 0) {
+      var mag = Math.min(4, app.shake * 4);
+      ctx.translate((Math.random() * 2 - 1) * mag, (Math.random() * 2 - 1) * mag);
+    }
     // background outside board
     ctx.fillStyle = '#241a10';
     ctx.fillRect(0, 0, W, H);
@@ -647,6 +711,8 @@
       previewTarget: app.preview ? app.preview.defender : null,
       unitPositions: app.unitPositions
     });
+    EL.drawStreaks(ctx, app.streaks, lay);
+    EL.drawImpactFx(ctx, app.fx, lay);
     EL.drawTopBar(ctx, st);
     EL.drawPanel(ctx, st, {
       selected: app.selected, hoverUnit: app.hoverUnit,
@@ -660,6 +726,7 @@
       EL.drawSettlement(ctx, app.audit, EL.MAP_BY_ID[st.map.id]);
       EL.drawFooter(ctx);
     }
+    ctx.restore();
   };
 
   app.loop = function (ts) {
@@ -671,7 +738,11 @@
   };
 
   app.renderToText = function () {
-    var out = { screen: app.screen, time: Math.round(app.time) };
+    var out = {
+      screen: app.screen, time: Math.round(app.time),
+      hitStopMs: Math.round(app.hitStopMs || 0), shake: +(app.shake || 0).toFixed(2),
+      fx: app.fx.length, streaks: app.streaks.length
+    };
     if (app.state) {
       out.map = app.state.map.name;
       out.turn = app.state.turn;
