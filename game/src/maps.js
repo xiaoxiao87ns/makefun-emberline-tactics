@@ -198,9 +198,9 @@
         '..EE....EE..',
         '....F..F....',
         '.E...RR...E.',
-        '.....BB.....',
+        '....RBBR....',
         '..F..RR..F..',
-        '.....BB.....',
+        '....RBBR....',
         '.E...RR...E.',
         '....F..F....',
         '..EE....EE..'
@@ -217,7 +217,7 @@
         '333333333333'
       ],
       [['pyro', 5, 8], ['sage', 7, 8], ['blade', 6, 7], ['rider', 4, 7], ['cleric', 6, 8], ['sniper', 8, 7]],
-      [['golem', 6, 1], ['tyrant', 6, 2], ['brute', 4, 2], ['hexcaller', 5, 0], ['hexcaller', 7, 0], ['shieldbearer', 5, 3]])
+      [['golem', 6, 1], ['tyrant', 6, 2], ['brute', 4, 2], ['hexcaller', 5, 0]])
   ];
   EL.MAP_BY_ID = {};
   EL.MAPS.forEach(function (m) { EL.MAP_BY_ID[m.id] = m; });

@@ -49,8 +49,8 @@
       sage.x = 5; sage.y = 4; sage.moved = true; sage.focus = 5;
       pyro.x = 4; pyro.y = 5;
       brute.x = 6; brute.y = 4; brute.hp = 18;
-      golem.hp = 64;
-      tyrant.x = 7; tyrant.y = 3; tyrant.hp = 40;
+      golem.hp = 34;
+      tyrant.x = 7; tyrant.y = 3; tyrant.hp = 26;
       app.startBattleState(st2);
       app.selectUnit(sage, true);
       app.skillIndex = 0;

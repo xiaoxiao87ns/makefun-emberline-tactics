@@ -70,7 +70,9 @@
   // Full preview of attacker striking defender (optionally with a skill).
   // Positions are the attacker's current tile unless overrideFrom is given
   // (used while planning a move: height/chain/range then use the new tile).
-  EL.computePreview = function (state, attacker, defender, skill, overrideFrom) {
+  // The returned preview also carries the defender's counterattack preview
+  // (or the reason there is none) so the panel can print COUNTER arithmetic.
+  EL.computePreview = function (state, attacker, defender, skill, overrideFrom, opts) {
     var from = overrideFrom || attacker;
     var aDef = attacker.def, dDef = defender.def;
     var aTile = EL.tileAt(state, from.x, from.y);
@@ -123,14 +125,27 @@
     hitTotal = Math.max(5, Math.min(100, hitTotal));
 
     var crit = aDef.crit + ((skill && skill.crit) || 0);
-    return {
+    var pv = {
       attacker: attacker, defender: defender, skill: skill || null,
       dist: dist, dmgParts: dmgParts, hitParts: hitParts,
       dmg: dmgTotal, hit: hitTotal, crit: crit,
       aChain: aChain, heightDiff: heightDiff, coverPenalty: coverPenalty,
       armor: armor, terrainDef: terrainDef,
-      counter: null
+      counter: null, counterReason: null
     };
+    if (!opts || !opts.skipCounter) {
+      if (!defender.alive) {
+        pv.counterReason = 'target down';
+      } else {
+        var dRange = EL.attackRangeOf(defender, state);
+        if (dist >= dRange.min && dist <= dRange.max) {
+          pv.counter = EL.computePreview(state, defender, attacker, null, null, { skipCounter: true });
+        } else {
+          pv.counterReason = 'out of range (' + dist + ' vs ' + dRange.min + '-' + dRange.max + ')';
+        }
+      }
+    }
+    return pv;
   };
 
   EL.formatParts = function (parts) {
@@ -143,6 +158,14 @@
     var head2 = 'HIT ' + pv.hit + '% = ' + EL.formatParts(pv.hitParts);
     return head + '  ·  ' + head2;
   };
+  EL.counterLine = function (pv) {
+    if (pv.counter) {
+      return 'COUNTER DMG ' + pv.counter.dmg + ' = ' + EL.formatParts(pv.counter.dmgParts) +
+        ' · HIT ' + pv.counter.hit + '%';
+    }
+    return 'COUNTER: none (' + (pv.counterReason || 'no counter') + ')';
+  };
+
   EL.missReason = function (pv) {
     var bits = [];
     if (pv.coverPenalty) bits.push('cover -' + pv.coverPenalty + '%');
@@ -153,7 +176,50 @@
   };
 
   // Bosses enrage below half health: more damage, longer reach, capped once.
-  EL.checkBossPhase = function (unit) {
+  // Phase 2 is also a visible board event: the boss summons minions onto
+  // marked tiles around it (capped so the board never explodes). When no
+  // state is passed (legacy callers/tests) only the stat boost applies.
+  EL.MAX_BOARD_UNITS = 26;
+  EL.BOSS_SUMMONS = {
+    tyrant: ['raider', 'acolyte'],
+    queen: ['stinger', 'hexcaller'],
+    golem: ['raider', 'spearling']
+  };
+
+  EL.summonBossMinions = function (state, boss) {
+    var kinds = EL.BOSS_SUMMONS[boss.kind] || ['raider', 'raider'];
+    var room = EL.MAX_BOARD_UNITS - state.units.length;
+    var want = Math.min(2, kinds.length, Math.max(0, room));
+    if (want <= 0) return [];
+    var cands = [];
+    for (var dy = -2; dy <= 2; dy++) {
+      for (var dx = -2; dx <= 2; dx++) {
+        var dist = Math.abs(dx) + Math.abs(dy);
+        if (dist === 0 || dist > 2) continue;
+        var tx = boss.x + dx, ty = boss.y + dy;
+        var tile = EL.tileAt(state, tx, ty);
+        if (!tile || tile.terrain === 'water') continue;
+        if (EL.unitAt(state, tx, ty)) continue;
+        cands.push({ x: tx, y: ty, dist: dist });
+      }
+    }
+    cands.sort(function (a, b) {
+      return (a.dist - b.dist) || (a.y - b.y) || (a.x - b.x);
+    });
+    var spawned = [];
+    boss.phase2Spawns = [];
+    for (var i = 0; i < want && i < cands.length; i++) {
+      var kind = kinds[i % kinds.length];
+      var minion = EL.makeUnit('sum' + boss.id + '-' + i + '-' + (state.summonSeq = (state.summonSeq || 0) + 1),
+        'enemy', kind, EL.ENEMY_BY_ID[kind], cands[i].x, cands[i].y);
+      state.units.push(minion);
+      spawned.push(minion);
+      boss.phase2Spawns.push({ x: cands[i].x, y: cands[i].y });
+    }
+    return spawned;
+  };
+
+  EL.checkBossPhase = function (unit, state) {
     if (!unit.def.boss || unit.bossPhase2 || !unit.alive) return false;
     if (unit.hp * 2 <= unit.maxHp) {
       unit.bossPhase2 = true;
@@ -161,6 +227,15 @@
         dmg: unit.def.dmg + 4,
         maxR: unit.def.maxR + 1
       });
+      if (state) {
+        var spawned = EL.summonBossMinions(state, unit);
+        if (spawned.length) {
+          EL.log(state, 'PHASE 2: ' + unit.name + ' enrages and summons ' + spawned.length +
+            ' minions (' + spawned.map(function (m) { return m.name; }).join(' + ') + ')!');
+        } else {
+          EL.log(state, 'PHASE 2: ' + unit.name + ' enrages!');
+        }
+      }
       return true;
     }
     return false;
@@ -180,7 +255,7 @@
         maybeLevelUp(attacker);
       }
     }
-    EL.checkBossPhase(target);
+    EL.checkBossPhase(target, state);
   }
 
   function maybeLevelUp(unit) {
@@ -200,12 +275,15 @@
   }
 
   // Resolve one strike. Returns a result object the renderer animates:
-  // {hit, dmg, crit, killed, missReason, blastHits:[...]}.
-  EL.resolveStrike = function (state, attacker, defender, skill) {
+  // {hit, dmg, crit, killed, missReason, blastHits:[...], counter:...}.
+  // A surviving defender who was actually hit answers with ONE basic
+  // counterattack when the attacker stands inside the defender's range
+  // (previewed arithmetic in pv.counter). Counters never counter back.
+  function strikeInternal(state, attacker, defender, skill, allowCounter) {
     var pv = EL.computePreview(state, attacker, defender, skill);
     var rng = state.rng;
     state.stats.attacksMade++;
-    var result = { hit: false, dmg: 0, crit: false, killed: false, preview: pv, blastHits: [] };
+    var result = { hit: false, dmg: 0, crit: false, killed: false, preview: pv, blastHits: [], counter: null };
     if (!rng.chance(pv.hit)) {
       result.missReason = EL.missReason(pv);
       return result;
@@ -219,7 +297,7 @@
     result.killed = !defender.alive;
     if (attacker.team === 'player') attacker.xp = (attacker.xp || 0) + 12;
     maybeLevelUp(attacker);
-    if (skill && skill.debuff) {
+    if (skill && skill.debuff && defender.alive) {
       EL.addBuff(defender, skill.debuff, skill.turns || 2);
       result.debuffApplied = true;
     }
@@ -233,7 +311,16 @@
         }
       });
     }
+    if (allowCounter && result.hit && defender.alive && pv.counter) {
+      var cres = strikeInternal(state, defender, attacker, null, false);
+      result.counter = cres;
+      result.counterKilledAttacker = !attacker.alive;
+    }
     return result;
+  }
+
+  EL.resolveStrike = function (state, attacker, defender, skill) {
+    return strikeInternal(state, attacker, defender, skill, true);
   };
 
   // Non-strike skill effects (heals, buffs, debuffs, rally). Strike/blast

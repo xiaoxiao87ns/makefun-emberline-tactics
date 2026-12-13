@@ -155,8 +155,8 @@
           ctx.fillRect(px, py, t, t * 0.3);
           ctx.fillStyle = 'rgba(0,0,0,' + (tile.h * 0.09) + ')';
           ctx.fillRect(px, py + t * 0.82, t, t * 0.18);
-          if (tile.h >= 2) {
-            ctx.fillStyle = 'rgba(30,20,10,0.8)';
+          if (tile.h >= 1) {
+            ctx.fillStyle = 'rgba(30,20,10,0.85)';
             ctx.font = 'bold ' + Math.max(11, t * 0.26) + 'px sans-serif';
             ctx.textAlign = 'left';
             ctx.fillText('^' + tile.h, px + 3, py + t * 0.27);
@@ -246,6 +246,21 @@
       ctx.stroke();
       ctx.restore();
     }
+
+    // boss phase-2 summon markers: red rings on the marked spawn tiles
+    state.units.forEach(function (u) {
+      if (!u.phase2Spawns) return;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,46,46,0.95)';
+      ctx.lineWidth = Math.max(2, t * 0.06);
+      u.phase2Spawns.forEach(function (sp) {
+        var c = EL.tileCenter(layout, sp.x, sp.y);
+        ctx.beginPath();
+        ctx.ellipse(c.cx, c.cy + t * 0.3, t * 0.34, t * 0.13, 0, 0, 6.29);
+        ctx.stroke();
+      });
+      ctx.restore();
+    });
 
     // units
     var sorted = state.units.slice().sort(function (a, b) { return a.y - b.y; });

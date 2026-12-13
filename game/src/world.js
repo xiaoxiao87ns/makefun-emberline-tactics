@@ -39,12 +39,23 @@
     return { dmg: dmg, destroyed: destroyed };
   };
 
+  function logCounter(state, defender, attacker, result) {
+    if (!result.counter) return;
+    var c = result.counter;
+    if (c.hit) {
+      EL.log(state, defender.name + ' COUNTERED ' + attacker.name + ' for ' + c.dmg + (c.crit ? ' CRIT' : ''));
+    } else {
+      EL.log(state, defender.name + ' counter missed - ' + c.missReason);
+    }
+  }
+
   EL.playerAttack = function (state, attacker, defender, skill) {
     if (skill) attacker.focus -= skill.cost;
     var result = EL.resolveStrike(state, attacker, defender, skill);
     attacker.acted = true;
     EL.log(state, attacker.name + ' ' + (skill ? 'used ' + skill.name + ' on ' : 'struck ') + defender.name +
       (result.hit ? ' for ' + result.dmg + (result.crit ? ' CRIT' : '') : ' - ' + result.missReason));
+    logCounter(state, defender, attacker, result);
     EL.checkEnd(state);
     return result;
   };
@@ -89,9 +100,13 @@
     } else if (plan.beacon && plan.beacon.hp > 0) {
       result.beaconHit = EL.attackBeacon(state, unit, plan.beacon);
     } else if (plan.target && plan.target.alive) {
-      result.strike = EL.resolveStrike(state, unit, plan.target, null);
-      EL.log(state, unit.name + ' struck ' + plan.target.name +
-        (result.strike.hit ? ' for ' + result.strike.dmg : ' - ' + result.strike.missReason));
+      var skill = plan.skill || null;
+      if (skill) unit.focus = Math.max(0, unit.focus - skill.cost);
+      result.skillUsed = skill;
+      result.strike = EL.resolveStrike(state, unit, plan.target, skill);
+      EL.log(state, unit.name + ' ' + (skill ? 'used ' + skill.name + ' on ' : 'struck ') + plan.target.name +
+        (result.strike.hit ? ' for ' + result.strike.dmg + (result.strike.crit ? ' CRIT' : '') : ' - ' + result.strike.missReason));
+      logCounter(state, plan.target, unit, result.strike);
     }
     unit.acted = true;
     EL.checkEnd(state);
@@ -116,6 +131,7 @@
     state.units.forEach(function (u) {
       if (u.team !== 'enemy' || !u.alive) return;
       u.acted = false;
+      u.focus = Math.min(6, (u.focus || 0) + 1);
       EL.tickBuffs(u);
     });
   };

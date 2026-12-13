@@ -9,31 +9,53 @@
 
   function expectedDamage(pv) { return pv.dmg * pv.hit / 100; }
 
+  // Foe signature skills: brute slams adjacent, acolyte bolts at range,
+  // hexcaller casts, snipers use their long shots. Focus-gated like the
+  // player's skills; enemies regain 1 Focus per enemy phase (world.js).
+  EL.AI_SKILLS = {
+    brute: 'power-surge', raider: 'power-surge', spearling: 'crippling-shot',
+    acolyte: 'fire-lance', hexcaller: 'rune-blast', longshot: 'deadeye-shot',
+    deadeye: 'long-shot', stinger: 'shadow-strike', tyrant: 'power-surge'
+  };
+
   // Best tile to stand on (from reach set) for attacking target, or null.
+  // Ranged enemies KITE: a tile adjacent to any player unit takes a heavy
+  // penalty, so archers/mages step away before shooting when a safe tile
+  // in range exists. (Player units planning with this helper are exempt.)
   EL.bestTileVs = function (state, unit, target, reach) {
     var tiles = EL.reachableTiles(state, unit, reach);
     var range = EL.attackRangeOf(unit, state);
     var best = null;
+    var isRangedFoe = unit.team === 'enemy' && unit.def.maxR >= 2;
+    var players = isRangedFoe ? EL.aliveUnits(state, 'player') : [];
     tiles.forEach(function (t) {
       var dist = EL.manhattan(t.x, t.y, target.x, target.y);
       if (dist < range.min || dist > range.max) return;
       var pv = EL.computePreview(state, unit, target, null, t);
       var score = expectedDamage(pv) - t.cost * 0.05;
+      if (isRangedFoe) {
+        for (var i = 0; i < players.length; i++) {
+          if (EL.manhattan(t.x, t.y, players[i].x, players[i].y) <= 1) { score -= 40; break; }
+        }
+      }
       if (!best || score > best.score) best = { x: t.x, y: t.y, cost: t.cost, score: score, preview: pv };
     });
     return best;
   };
 
   EL.planEnemyTurn = function (state, unit) {
-    var plan = { unit: unit, moveTo: null, path: null, target: null, beacon: null, healTarget: null, preview: null };
+    var plan = { unit: unit, moveTo: null, path: null, target: null, beacon: null, healTarget: null, preview: null, skill: null };
     var reach = EL.computeReach(state, unit);
     var players = EL.aliveUnits(state, 'player');
     if (!players.length) return plan;
 
-    // Healer first: mend the most wounded ally reachable.
+    // Healer first: mend the MOST-HURT ally reachable (lowest HP fraction,
+    // ties broken by largest missing chunk).
     if (unit.def.healPower) {
       var allies = EL.aliveUnits(state, 'enemy').filter(function (u) { return u.hp < u.maxHp; });
-      allies.sort(function (a, b) { return (a.hp / a.maxHp) - (b.hp / b.maxHp); });
+      allies.sort(function (a, b) {
+        return ((a.hp / a.maxHp) - (b.hp / b.maxHp)) || ((b.maxHp - b.hp) - (a.maxHp - a.hp));
+      });
       for (var i = 0; i < allies.length; i++) {
         var a = allies[i];
         var near = EL.reachableTiles(state, unit, reach).filter(function (t) {
@@ -62,6 +84,18 @@
       plan.path = EL.pathTo(reach, unit, bestOverall.tile.x, bestOverall.tile.y);
       plan.target = bestOverall.target;
       plan.preview = bestOverall.preview;
+      // Signature skill when Focus covers it and the target sits inside the
+      // skill's own range from the chosen tile.
+      var sid = EL.AI_SKILLS[unit.kind];
+      if (sid && unit.focus >= EL.SKILL_BY_ID[sid].cost) {
+        var sk = EL.SKILL_BY_ID[sid];
+        var sr = EL.skillRange(unit, sk);
+        var sd = EL.manhattan(plan.moveTo.x, plan.moveTo.y, plan.target.x, plan.target.y);
+        if (sd >= sr.min && sd <= sr.max) {
+          plan.skill = sk;
+          plan.preview = EL.computePreview(state, unit, plan.target, sk, plan.moveTo);
+        }
+      }
       return plan;
     }
 
@@ -88,8 +122,17 @@
       if (d < nd) { nd = d; nearest = p; }
     });
     var tiles = EL.reachableTiles(state, unit, reach);
+    // Ranged foes advance to standoff distance instead of hugging melee.
+    var ranged = unit.def.maxR >= 2;
     tiles.sort(function (a, b) {
-      return EL.manhattan(a.x, a.y, nearest.x, nearest.y) - EL.manhattan(b.x, b.y, nearest.x, nearest.y);
+      var da = EL.manhattan(a.x, a.y, nearest.x, nearest.y);
+      var db = EL.manhattan(b.x, b.y, nearest.x, nearest.y);
+      if (ranged) {
+        var ka = (da <= 1 ? 100 : 0) + Math.abs(da - 2);
+        var kb = (db <= 1 ? 100 : 0) + Math.abs(db - 2);
+        return ka - kb;
+      }
+      return da - db;
     });
     if (tiles.length) {
       plan.moveTo = { x: tiles[0].x, y: tiles[0].y };

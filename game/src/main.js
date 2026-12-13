@@ -29,6 +29,32 @@
     app.pops.push({ x: x, y: y, text: text, color: color || '#fff', big: !!big, life: 1, dx: (Math.random() - 0.5) * 18 });
   };
 
+  // Attack lunge: a short visual dash toward the target and back (logic
+  // position untouched; only the render position in app.unitPositions).
+  app.lunge = function (unit, tx, ty) {
+    var dx = tx - unit.x, dy = ty - unit.y;
+    if (!dx && !dy) return;
+    var ux = unit.x, uy = unit.y;
+    app.tweens.push({
+      unitId: unit.id, t: 0, dur: 240,
+      path: [{ x: ux, y: uy }, { x: ux + dx * 0.45, y: uy + dy * 0.45 }, { x: ux, y: uy }],
+      onDone: function () {}
+    });
+  };
+
+  function counterPops(appRef, defenderUnit, attackerUnit, strikeResult) {
+    if (!strikeResult || !strikeResult.counter) return;
+    var c = strikeResult.counter;
+    if (c.hit) {
+      attackerUnit.flash = 1;
+      EL.sfx(c.crit ? 'crit' : 'hit');
+      appRef.addPop(attackerUnit.x, attackerUnit.y, (c.crit ? 'CRIT ' : '') + '-' + c.dmg + ' COUNTER', '#ff9a5e', c.crit);
+      if (!attackerUnit.alive) { EL.sfx('death'); appRef.addPop(attackerUnit.x, attackerUnit.y, 'KO', '#ff4040', true); }
+    } else {
+      appRef.addPop(attackerUnit.x, attackerUnit.y, 'COUNTER MISS', '#7fe8ff', false);
+    }
+  }
+
   app.startBattleState = function (state) {
     app.state = state;
     app.screen = 'battle';
@@ -162,9 +188,15 @@
 
   app.doStrike = function (target, skill) {
     var sel = app.selected, st = app.state;
-    if (skill) sel.focus -= skill.cost;
+    // Focus is charged once, inside EL.playerAttack.
+    var wasPhase2 = !!target.bossPhase2;
     var result = EL.playerAttack(st, sel, target, skill);
     sel.acted = true;
+    app.lunge(sel, target.x, target.y);
+    if (!wasPhase2 && target.bossPhase2 && target.alive) {
+      app.addPop(target.x, target.y, 'PHASE 2!', '#ff2e2e', true);
+      (target.phase2Spawns || []).forEach(function (sp) { app.addPop(sp.x, sp.y, 'SUMMON', '#ff2e2e', false); });
+    }
     if (result.hit) {
       target.flash = 1;
       EL.sfx(result.crit ? 'crit' : 'hit');
@@ -176,10 +208,13 @@
       });
     } else {
       EL.sfx('miss');
+      app.addPop(target.x, target.y, 'MISS', '#7fe8ff', false);
       app.addPop(target.x, target.y, result.missReason, '#7fe8ff', false);
     }
+    counterPops(app, target, sel, result);
     if (sel.leveledUp) { sel.leveledUp = false; EL.sfx('levelup'); app.addPop(sel.x, sel.y, 'LEVEL UP!', '#3ee06e', true); }
     app.message = result.hit ? (result.crit ? 'Critical hit! ' : 'Hit for ' + result.dmg + '.') : result.missReason;
+    if (result.counter && result.counter.hit) app.message += ' Countered for ' + result.counter.dmg + '.';
     app.afterPlayerAction();
   };
 
@@ -245,6 +280,7 @@
       if (res) {
         if (res.strike) {
           var tgt = plan.target;
+          app.lunge(unit, tgt.x, tgt.y);
           if (res.strike.hit) {
             tgt.flash = 1;
             EL.sfx(res.strike.crit ? 'crit' : 'hit');
@@ -252,8 +288,10 @@
             if (res.strike.killed) { EL.sfx('death'); app.addPop(tgt.x, tgt.y, 'KO', '#ff4040', true); }
           } else {
             EL.sfx('miss');
+            app.addPop(tgt.x, tgt.y, 'MISS', '#7fe8ff', false);
             app.addPop(tgt.x, tgt.y, res.strike.missReason, '#7fe8ff', false);
           }
+          counterPops(app, tgt, unit, res.strike);
           if (unit.leveledUp) { unit.leveledUp = false; app.addPop(unit.x, unit.y, 'LEVEL UP!', '#ff7a5e', true); }
         } else if (res.healed) {
           EL.sfx('heal');
@@ -263,7 +301,10 @@
           app.addPop(plan.beacon.x, plan.beacon.y, res.beaconHit.destroyed ? 'BEACON DOWN' : '-' + res.beaconHit.dmg, '#ffb03e', res.beaconHit.destroyed);
         }
         if (unit.bossPhase2 && plan.bossWasPhase2 !== true && unit.def.boss) {
-          app.addPop(unit.x, unit.y, 'ENRAGED!', '#ff2e2e', true);
+          app.addPop(unit.x, unit.y, 'PHASE 2: ENRAGED!', '#ff2e2e', true);
+          (unit.phase2Spawns || []).forEach(function (sp) {
+            app.addPop(sp.x, sp.y, 'SUMMON', '#ff2e2e', false);
+          });
         }
       }
       app.enemyTimer = 380;

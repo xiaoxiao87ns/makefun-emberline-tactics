@@ -118,7 +118,7 @@
       var tile = EL.tileAt(state, focus.x, focus.y);
       var chainN = chain.counts[focus.id] || 0;
       ctx.fillStyle = '#ffb03e';
-      ctx.fillText('Terrain: ' + EL.TERRAINS[tile.terrain].name + ' (height ' + tile.h + ')' +
+      ctx.fillText('Terrain: ' + EL.TERRAINS[tile.terrain].name + ' (height ^' + tile.h + ')' +
         (chainN ? ' · CHAINED x' + chainN : ' · not chained'), fx + 82, fy + 76);
       cy += 92;
     } else {
@@ -128,9 +128,9 @@
       cy += 40;
     }
 
-    // attack preview arithmetic, BIG
+    // attack preview arithmetic, BIG (incl. the defender's COUNTER line)
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    rr(ctx, x + 12, cy, w - 24, 128, 10); ctx.fill();
+    rr(ctx, x + 12, cy, w - 24, 154, 10); ctx.fill();
     ctx.strokeStyle = '#ffb03e'; ctx.lineWidth = 1.5; ctx.stroke();
     function fitFont(text, startPx, minPx, weight) {
       var px = startPx;
@@ -159,6 +159,10 @@
       ctx.font = 'bold 17px sans-serif';
       ctx.fillStyle = '#ffb0a0';
       ctx.fillText('CRIT ' + pv.crit + '% · range ' + pv.dist, x + 24, cy + 122);
+      var counterLine = EL.counterLine(pv);
+      fitFont(counterLine, 20, 13, 'bold');
+      ctx.fillStyle = pv.counter ? '#ff9a5e' : '#8a93ad';
+      ctx.fillText(counterLine, x + 24, cy + 146);
     } else {
       ctx.fillStyle = '#cfd8ff';
       ctx.font = '18px sans-serif';
@@ -166,7 +170,7 @@
       ctx.fillText('Every number is printed: base, skill, height,', x + 24, cy + 62);
       ctx.fillText('chain, cover and armor - no hidden math.', x + 24, cy + 90);
     }
-    cy += 140;
+    cy += 166;
 
     // mode + message line
     ctx.fillStyle = '#27e0ff';
