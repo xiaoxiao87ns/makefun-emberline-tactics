@@ -30,11 +30,12 @@
     ctx.font = 'bold 26px sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText(state.map.name, 14, 34);
+    var nameW = ctx.measureText(state.map.name).width;
     ctx.font = 'bold 19px sans-serif';
     ctx.fillStyle = '#fff';
     var obj = 'OBJECTIVE: ' + state.map.objectiveText;
     if (state.map.objective === 'survive') obj += '  (turn ' + Math.min(state.turn, state.map.turnLimit) + '/' + state.map.turnLimit + ')';
-    ctx.fillText(obj, 330, 34);
+    ctx.fillText(obj, Math.max(330, 38 + nameW), 34);
     ctx.textAlign = 'right';
     ctx.fillStyle = state.phase === 'player' ? '#27e0ff' : '#ff7a5e';
     ctx.font = 'bold 22px sans-serif';

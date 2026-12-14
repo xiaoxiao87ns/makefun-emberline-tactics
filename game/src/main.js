@@ -759,6 +759,9 @@
     var attackSet = null;
     if (app.attackSet && app.selected && !app.selected.acted) {
       attackSet = new Set(Object.keys(app.attackSet));
+      // Blue move tiles already say "you can stand here"; red is only the
+      // ring you can strike beyond them.
+      if (reachSet) reachSet.forEach(function (k) { attackSet.delete(k); });
     }
     var sig = st.turn + '|' + st.phase + '|' + st.units.map(function (u) {
       return u.id + ':' + u.x + ',' + u.y + ',' + u.hp + ',' + (u.alive ? 1 : 0);

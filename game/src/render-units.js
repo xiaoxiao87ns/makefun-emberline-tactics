@@ -279,7 +279,7 @@
     }
 
     // HP bar (only when damaged or boss), above the taller sprite
-    if (unit.alive && (unit.hp < unit.maxHp || def.boss)) {
+    if (!opts.noHp && unit.alive && (unit.hp < unit.maxHp || def.boss)) {
       var bw = tile * 0.66, bh = Math.max(4, tile * 0.1);
       var bx = cx - bw / 2, by = cy - tile * 1.0;
       ctx.save();
@@ -313,7 +313,7 @@
     ctx.fillStyle = shade(unit.def.color, -30);
     ctx.fillRect(x - size / 2, y - size / 2, size, size);
     ctx.restore();
-    EL.drawUnit(ctx, unit, x, y + size * 0.14, size * 0.92, {});
+    EL.drawUnit(ctx, unit, x, y + size * 0.14, size * 0.92, { noHp: true });
     ctx.save();
     ctx.strokeStyle = unit.team === 'player' ? '#00e5ff' : '#ff2222';
     ctx.lineWidth = 2.5;

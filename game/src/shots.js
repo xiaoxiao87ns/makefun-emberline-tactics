@@ -1,7 +1,7 @@
 // Screenshot staging: ?shot=cover|battle2|map|settlement&seed=N puts the
 // game into a composed mid-battle scene so screenshots are real renders of
 // actual game state (units really placed, previews/forecasts really computed).
-// Order: 1 Boss forecast, 2 chain settlement, 3 campaign atlas, 4 victory.
+// Order: 1 Boss forecast, 2 river capture ranges, 3 campaign atlas, 4 victory.
 (function (g) {
   'use strict';
   var EL = g.EL = g.EL || {};
@@ -52,29 +52,31 @@
       return;
     }
     if (shot === 'battle2') {
-      // Chain settlement: same relay, Ember Tyrant target, the preview box
-      // settles DMG / HIT / CRIT and the exact chain contribution.
-      var st2 = EL.createBattle(8, seed || 11);
-      st2.turn = 6;
-      var sage2 = findUnit(st2, 'sage');
-      place(sage2, 2, 5); sage2.moved = true; sage2.focus = 5;
-      place(findUnit(st2, 'pyro'), 3, 6);
-      place(findUnit(st2, 'blade'), 3, 4);
-      place(findUnit(st2, 'rider'), 1, 3);
-      place(findUnit(st2, 'cleric'), 1, 6);
-      place(findUnit(st2, 'sniper'), 0, 4);
-      var tyrant = findUnit(st2, 'tyrant');
-      place(tyrant, 4, 5, 26);
-      place(findUnit(st2, 'golem'), 7, 3, 30);
-      place(findUnit(st2, 'brute'), 7, 6, 18);
-      place(findUnit(st2, 'hexcaller'), 9, 4);
+      // River capture: a different map, objective and palette from the
+      // cover. The Blade Dancer has not moved, so the blue move range, red
+      // attack ring and the planned path to capture point X all show.
+      var st2 = EL.createBattle(5, seed || 11);
+      st2.turn = 3;
+      var blade = findUnit(st2, 'blade');
+      place(blade, 3, 4); blade.focus = 4;
+      place(findUnit(st2, 'archer'), 3, 3);
+      place(findUnit(st2, 'mage'), 4, 6);
+      place(findUnit(st2, 'rider'), 3, 6);
+      place(findUnit(st2, 'cleric'), 2, 5);
+      place(findUnit(st2, 'sniper'), 2, 3);
+      place(findUnit(st2, 'raider'), 7, 3, 14);
+      place(findUnit(st2, 'longshot'), 8, 4, 12);
+      place(findUnit(st2, 'shaman'), 7, 5, 15);
+      place(findUnit(st2, 'lancerider'), 8, 6, 18);
+      place(findUnit(st2, 'deadeye'), 9, 2);
+      place(findUnit(st2, 'hexcaller'), 9, 6);
+      place(findUnit(st2, 'stinger'), 8, 2);
       app.startBattleState(st2);
-      app.selectUnit(sage2, true);
-      app.hoverTile = { x: tyrant.x, y: tyrant.y };
+      app.selectUnit(blade, false);
+      app.hoverTile = { x: 5, y: 4 };
       app.refreshHover();
-      app.frameCamera([sage2, tyrant, { x: 7, y: 2 },
-        { x: 5, y: 3 }, { x: 6, y: 6 }], true);
-      app.message = 'Chain settlement: every bonus printed.';
+      app.camera = { x: 1, y: 1, w: 8, h: 6 };
+      app.message = 'Blue = move range. Red ring = attack range. Path to X.';
       app.time = 1200;
       return;
     }

@@ -186,10 +186,81 @@
       }
     }
 
+    // danger tiles: red wash + hatch where an enemy can strike next phase
+    if (view.dangerTiles) {
+      ctx.save();
+      view.dangerTiles.forEach(function (key) {
+        var p = key.split(','); var dx = +p[0], dy = +p[1];
+        if (!EL.inCamera(layout, dx, dy)) return;
+        var px2 = layout.ox + (dx - layout.camX) * t, py2 = layout.oy + (dy - layout.camY) * t;
+        // Corner tick only: a full hatch over every threatened tile hides
+        // terrain, height labels and the range overlays drawn above it.
+        ctx.fillStyle = 'rgba(255,32,32,0.13)';
+        ctx.fillRect(px2, py2, t, t);
+        ctx.fillStyle = 'rgba(255,46,46,0.9)';
+        ctx.beginPath();
+        ctx.moveTo(px2 + t - 3, py2 + 3);
+        ctx.lineTo(px2 + t - 3, py2 + t * 0.34);
+        ctx.lineTo(px2 + t * 0.66, py2 + 3);
+        ctx.closePath(); ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    // range overlays (translucent)
+    if (view.attackTiles) {
+      ctx.save();
+      view.attackTiles.forEach(function (key) {
+        var p = key.split(','); var ax = +p[0], ay = +p[1];
+        if (!EL.inCamera(layout, ax, ay)) return;
+        var px4 = layout.ox + (ax - layout.camX) * t, py4 = layout.oy + (ay - layout.camY) * t;
+        ctx.fillStyle = 'rgba(255,60,40,0.10)';
+        ctx.fillRect(px4, py4, t, t);
+        // Diamond only on the range boundary: a diamond on every tile
+        // turns a long-range unit's overlay into wallpaper.
+        var edge = !view.attackTiles.has((ax + 1) + ',' + ay) ||
+          !view.attackTiles.has((ax - 1) + ',' + ay) ||
+          !view.attackTiles.has(ax + ',' + (ay + 1)) ||
+          !view.attackTiles.has(ax + ',' + (ay - 1));
+        if (!edge) return;
+        ctx.strokeStyle = 'rgba(255,84,54,0.95)';
+        ctx.lineWidth = Math.max(2, t * 0.045);
+        ctx.beginPath();
+        ctx.moveTo(px4 + t / 2, py4 + t * 0.14);
+        ctx.lineTo(px4 + t * 0.86, py4 + t / 2);
+        ctx.lineTo(px4 + t / 2, py4 + t * 0.86);
+        ctx.lineTo(px4 + t * 0.14, py4 + t / 2);
+        ctx.closePath(); ctx.stroke();
+      });
+      ctx.restore();
+    }
+    if (view.reach) {
+      ctx.save();
+      view.reach.forEach(function (key) {
+        var p = key.split(','); var rx = +p[0], ry = +p[1];
+        if (!EL.inCamera(layout, rx, ry)) return;
+        var px5 = layout.ox + (rx - layout.camX) * t, py5 = layout.oy + (ry - layout.camY) * t;
+        ctx.fillStyle = 'rgba(30,170,255,0.22)';
+        ctx.fillRect(px5 + 2, py5 + 2, t - 4, t - 4);
+        ctx.strokeStyle = 'rgba(190,240,255,0.9)';
+        ctx.lineWidth = Math.max(1.5, t * 0.03);
+        ctx.strokeRect(px5 + 3, py5 + 3, t - 6, t - 6);
+      });
+      ctx.restore();
+    }
+
     // capture point marker (big, unmissable)
     if (map.capture && EL.inCamera(layout, map.capture.x, map.capture.y)) {
       var cp = EL.tileCenter(layout, map.capture.x, map.capture.y);
       ctx.save();
+      ctx.strokeStyle = '#241a12';
+      ctx.lineWidth = Math.max(7, t * 0.13);
+      ctx.beginPath();
+      ctx.moveTo(cp.cx - t * 0.3, cp.cy - t * 0.3);
+      ctx.lineTo(cp.cx + t * 0.3, cp.cy + t * 0.3);
+      ctx.moveTo(cp.cx + t * 0.3, cp.cy - t * 0.3);
+      ctx.lineTo(cp.cx - t * 0.3, cp.cy + t * 0.3);
+      ctx.stroke();
       ctx.strokeStyle = '#ffd23e';
       ctx.lineWidth = Math.max(3, t * 0.07);
       ctx.beginPath();
@@ -201,47 +272,12 @@
       ctx.fillStyle = '#ffd23e';
       ctx.font = 'bold ' + Math.max(12, t * 0.26) + 'px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('X', cp.cx, cp.cy - t * 0.36);
+      ctx.strokeStyle = '#241a12'; ctx.lineWidth = 4;
+      ctx.strokeText('CAPTURE X', cp.cx, cp.cy - t * 0.4);
+      ctx.fillText('CAPTURE X', cp.cx, cp.cy - t * 0.4);
       ctx.restore();
     }
 
-    // danger tiles: red wash + hatch where an enemy can strike next phase
-    if (view.dangerTiles) {
-      ctx.save();
-      view.dangerTiles.forEach(function (key) {
-        var p = key.split(','); var dx = +p[0], dy = +p[1];
-        if (!EL.inCamera(layout, dx, dy)) return;
-        var px2 = layout.ox + (dx - layout.camX) * t, py2 = layout.oy + (dy - layout.camY) * t;
-        ctx.fillStyle = 'rgba(255,32,32,0.20)';
-        ctx.fillRect(px2, py2, t, t);
-        ctx.strokeStyle = 'rgba(255,32,32,0.38)';
-        ctx.lineWidth = Math.max(1.5, t * 0.03);
-        ctx.beginPath();
-        ctx.moveTo(px2 + 3, py2 + t - 3); ctx.lineTo(px2 + t - 3, py2 + 3);
-        ctx.stroke();
-      });
-      ctx.restore();
-    }
-
-    // range overlays (translucent)
-    if (view.attackTiles) {
-      ctx.save();
-      ctx.fillStyle = 'rgba(255,60,40,0.20)';
-      view.attackTiles.forEach(function (key) {
-        var p = key.split(','); var ax = +p[0], ay = +p[1];
-        if (EL.inCamera(layout, ax, ay)) ctx.fillRect(layout.ox + (ax - layout.camX) * t, layout.oy + (ay - layout.camY) * t, t, t);
-      });
-      ctx.restore();
-    }
-    if (view.reach) {
-      ctx.save();
-      ctx.fillStyle = 'rgba(40,180,255,0.28)';
-      view.reach.forEach(function (key) {
-        var p = key.split(','); var rx = +p[0], ry = +p[1];
-        if (EL.inCamera(layout, rx, ry)) ctx.fillRect(layout.ox + (rx - layout.camX) * t + 2, layout.oy + (ry - layout.camY) * t + 2, t - 4, t - 4);
-      });
-      ctx.restore();
-    }
 
     // beacons (entities above tiles, below units)
     state.beacons.forEach(function (b) { if (b.hp > 0 && EL.inCamera(layout, b.x, b.y)) drawBeacon(ctx, b, layout, view.time || 0); });
@@ -257,7 +293,9 @@
       var isBeaconLink = l.kind === 'beacon';
       var emphasized = (view.selected && l.bx === view.selected.x && l.by === view.selected.y) ||
         (view.previewTarget && l.bx === view.previewTarget.x && l.by === view.previewTarget.y);
-      if (!emphasized) ctx.globalAlpha = 0.45;
+      // Only the selected unit's and target's chains glow; the rest of the
+      // relay stays as faint context so the board does not turn to string.
+      if (!emphasized) ctx.globalAlpha = 0.16;
       ctx.setLineDash([]);
       ctx.strokeStyle = isBeaconLink ? 'rgba(255,120,10,0.38)' : 'rgba(255,150,20,0.16)';
       ctx.lineWidth = isBeaconLink ? Math.max(5, t * 0.17) : Math.max(2, t * 0.05);
@@ -284,7 +322,7 @@
     if (view.path && view.path.length > 1) {
       ctx.save();
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(2.5, t * 0.06);
+      ctx.lineWidth = Math.max(4, t * 0.09);
       ctx.lineJoin = 'round';
       ctx.beginPath();
       view.path.forEach(function (p, i) {
@@ -331,6 +369,29 @@
       EL.drawUnit(ctx, u, c.cx, c.cy, t, { time: view.time || 0, ghost: !!view.ghost, scale: (u.def.boss ? 1.28 : 1) * (isSel ? 1.08 : 1) });
     });
 
+    // Boss nameplates: the objective foe reads by name at thumbnail size,
+    // not just by a bigger doll silhouette.
+    sorted.forEach(function (u) {
+      if (!u.alive || !u.def.boss || !EL.inCamera(layout, u.x, u.y)) return;
+      var bc = EL.tileCenter(layout, u.x, u.y);
+      var label2 = u.def.name.toUpperCase();
+      ctx.save();
+      ctx.font = 'bold ' + Math.max(13, t * 0.2) + 'px sans-serif';
+      var bw2 = ctx.measureText(label2).width + 18;
+      var bx2 = Math.max(layout.ox + 2, Math.min(layout.ox + layout.camW * t - bw2 - 2, bc.cx - bw2 / 2));
+      var by2 = bc.cy + t * 0.52;
+      ctx.fillStyle = 'rgba(40,8,4,0.92)';
+      ctx.strokeStyle = '#ff7a1d';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(bx2, by2, bw2, t * 0.34, 6); else ctx.rect(bx2, by2, bw2, t * 0.34);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffd23e';
+      ctx.textAlign = 'center';
+      ctx.fillText(label2, bx2 + bw2 / 2, by2 + t * 0.26);
+      ctx.restore();
+    });
+
     // threat marker on previewed enemy: big arrow + label, never center-covering
     if (view.previewTarget && view.previewTarget.alive && !view.forecasts) {
       var pt = EL.tileCenter(layout, view.previewTarget.x, view.previewTarget.y);
@@ -357,13 +418,17 @@
 
     // enemy forecast pills: THIS TURN / NEXT TURN damage vs the focus unit
     if (view.forecasts) {
-      view.forecasts.forEach(function (fc) {
+      // Four loudest threats get pills; the panel total still sums all.
+      var pills = view.forecasts.slice().sort(function (a, b) {
+        return (b.thisTurn + b.nextTurn) - (a.thisTurn + a.nextTurn);
+      }).slice(0, 4);
+      pills.forEach(function (fc) {
         var e = fc.enemy;
         if (!e.alive || !EL.inCamera(layout, e.x, e.y)) return;
         var c = EL.tileCenter(layout, e.x, e.y);
-        var pw = Math.max(112, t * 1.28), ph = Math.max(42, t * 0.5);
+        var pw = Math.max(126, t * 1.42), ph = Math.max(42, t * 0.5);
         var px3 = Math.max(layout.ox + 2, Math.min(layout.ox + layout.camW * t - pw - 2, c.cx - pw / 2));
-        var py3 = Math.max(layout.oy + 2, c.cy - t * 1.8);
+        var py3 = Math.max(layout.oy + 2, c.cy - t * 1.86);
         ctx.save();
         ctx.fillStyle = fc.thisTurn > 0 ? 'rgba(90,8,8,0.92)' : 'rgba(20,16,12,0.88)';
         ctx.strokeStyle = fc.thisTurn > 0 ? '#ff4040' : '#ffb03e';
@@ -372,7 +437,7 @@
         if (ctx.roundRect) ctx.roundRect(px3, py3, pw, ph, 8); else ctx.rect(px3, py3, pw, ph);
         ctx.fill(); ctx.stroke();
         ctx.textAlign = 'center';
-        ctx.font = 'bold ' + Math.max(15, t * 0.19) + 'px sans-serif';
+        ctx.font = 'bold ' + Math.max(14, t * 0.175) + 'px sans-serif';
         ctx.fillStyle = fc.thisTurn > 0 ? '#ffffff' : '#cfd8ff';
         ctx.fillText('THIS TURN -' + fc.thisTurn, px3 + pw / 2, py3 + ph * 0.42);
         ctx.fillStyle = '#ffb03e';
