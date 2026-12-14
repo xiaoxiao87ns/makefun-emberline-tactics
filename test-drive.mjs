@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const FILES = ['rng.js', 'data.js', 'maps.js', 'pathfind.js', 'combat.js', 'state.js', 'ai.js', 'world.js', 'audio.js'];
+const FILES = ['rng.js', 'data.js', 'maps.js', 'pathfind.js', 'combat.js', 'state.js', 'ai.js', 'world.js', 'audio.js', 'render-board.js'];
 
 const store = new Map();
 const sandbox = {
@@ -45,13 +45,60 @@ check('counts: 36 skills', EL.SKILLS.length === 36, String(EL.SKILLS.length));
 check('counts: 14 foes', EL.ENEMIES.length === 14, String(EL.ENEMIES.length));
 check('counts: 3 bosses', EL.BOSSES.length === 3, String(EL.BOSSES.length));
 check('counts: 6 terrains', EL.TERRAIN_LIST.length === 6, String(EL.TERRAIN_LIST.length));
-check('title line matches counts', EL.TITLE_LINE === 'Emberline Tactics: 8 maps · 12 classes · 36 skills · 14 foes · 3 bosses · 6 terrains');
+check('title mechanism sentence + counts', EL.TITLE_LINE === 'Emberline Tactics — chained units strike harder: hold the beacon · 8 maps · 12 classes · 36 skills · 14 foes · 3 bosses');
 const tc = EL.TITLE_COUNTS;
 check('TITLE_COUNTS equals array lengths',
   tc.maps === EL.MAPS.length && tc.classes === EL.CLASSES.length && tc.skills === EL.SKILLS.length &&
   tc.foes === EL.ENEMIES.length && tc.bosses === EL.BOSSES.length && tc.terrains === EL.TERRAIN_LIST.length);
 check('every class owns 2 real skills', EL.CLASSES.every((c) => c.skills.length === 2 && c.skills.every((id) => EL.SKILL_BY_ID[id])));
 check('12 shared skills', EL.SHARED_SKILLS.length === 12, String(EL.SHARED_SKILLS.length));
+
+// --- forecast / danger / camera / chain settlement -----------------------
+{
+  const st = EL.createBattle(8, 11);
+  const sage = st.units.find((u) => u.kind === 'sage');
+  const golem = st.units.find((u) => u.kind === 'golem');
+  sage.x = 2; sage.y = 4; golem.x = 4; golem.y = 4;
+  const chain = EL.computeChain(st);
+  check('cover staging sage CHAINED x2', chain.counts[sage.id] === 2, String(chain.counts[sage.id]));
+  const pv = EL.computePreview(st, sage, golem, null);
+  const chainPart = pv.dmgParts.find((part) => part.label === 'chain');
+  const hitChain = pv.hitParts.find((part) => part.label === 'chain');
+  check('CHAINED x2 formula = +4 DMG +20 HIT', chainPart && chainPart.val === 4 && hitChain && hitChain.val === 20,
+    JSON.stringify(pv.dmgParts) + ' / ' + JSON.stringify(pv.hitParts));
+  const fc = EL.enemyForecast(st, golem, sage);
+  check('boss forecast THIS TURN -14 NEXT TURN -14', fc.thisTurn === 14 && fc.nextTurn === 14,
+    JSON.stringify({ thisTurn: fc.thisTurn, nextTurn: fc.nextTurn, dmg: fc.dmg }));
+  const far = st.units.find((u) => u.kind === 'hexcaller');
+  far.x = 11; far.y = 0;
+  const fcFar = EL.enemyForecast(st, far, sage);
+  check('far enemy forecast cannot reach this turn', fcFar.thisTurn === 0 && fcFar.nextTurn >= 0,
+    JSON.stringify(fcFar));
+  const danger = EL.dangerTiles(st);
+  check('danger tiles include sage tile (golem can strike)', danger.has('2,4'));
+  check('danger tiles exclude far corner', !danger.has('0,8'));
+  const lay = EL.boardLayout(st.map, { x: 0, y: 1, w: 8, h: 6 });
+  check('camera crop 8x6 tile >= 90px', lay.camW === 8 && lay.camH === 6 && lay.tile >= 90, JSON.stringify(lay));
+  const c = EL.tileCenter(lay, 2, 4);
+  const back = EL.pixelToTile(lay, st.map, c.cx, c.cy);
+  check('camera pixel<->tile roundtrip', back && back.x === 2 && back.y === 4, JSON.stringify(back));
+  check('camera rejects outside-crop pixel', EL.pixelToTile(lay, st.map, lay.ox + lay.camW * lay.tile + 4, c.cy) === null);
+  // chain settlement stats accrue on a chained player hit (force hit seed scan)
+  let settled = false;
+  for (let seed = 1; seed < 80 && !settled; seed++) {
+    const st2 = EL.createBattle(8, seed);
+    const sg = st2.units.find((u) => u.kind === 'sage');
+    const gl = st2.units.find((u) => u.kind === 'golem');
+    sg.x = 2; sg.y = 4; gl.x = 4; gl.y = 4;
+    const res = EL.resolveStrike(st2, sg, gl, null);
+    if (res.hit) {
+      settled = res.chainDmg === 4 && st2.stats.chainDmg === 4 &&
+        st2.stats.chainHits === 1 && st2.stats.chainPeak === 2 &&
+        EL.settlement(st2).chainDmg === 4;
+    }
+  }
+  check('chain settlement stats + audit row', settled);
+}
 
 // --- map integrity --------------------------------------------------------
 let mapsOk = true, mapsWhy = '';

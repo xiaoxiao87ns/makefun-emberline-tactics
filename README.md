@@ -1,4 +1,4 @@
-# Emberline Tactics: 8 maps · 12 classes · 36 skills · 14 foes · 3 bosses · 6 terrains
+# Emberline Tactics — chained units strike harder: hold the beacon · 8 maps · 12 classes · 36 skills · 14 foes · 3 bosses
 
 [![Best Turn-Based Tactics Game](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
 [![Rank](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600/xiaoxiao87ns/makefun-emberline-tactics/rank.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
@@ -14,14 +14,21 @@ armor - so every decision is made with the numbers on the table.
 
 - **Click a blue unit**, then click a highlighted tile to move (the path is
   drawn as you hover). Click an enemy in range to attack directly.
+- **Camera:** the board is cropped to about 8x6 tiles around the current
+  unit, its target and the nearest beacon, so units stay big; press `C`
+  to toggle the full-map view. Red tiles are danger tiles an enemy can
+  strike in the coming enemy phase, and every visible enemy carries a
+  `THIS TURN -X / NEXT TURN -Y` forecast against your selected unit.
 - **Hover an enemy** to see the exact preview: `DMG 14 = 9 base +3 height
-  +4 chain -2 armor` and `HIT 85% = 90 base -20 cover +15 height ...`.
+  +4 chain -2 armor`, `HIT 85% = 90 base -20 cover +15 height ...` and a
+  separate big `CRIT` line. A `CHAINED x2` badge means two linked beacons:
+  exactly `+4 DMG`, `+20 HIT` and `+1 range` in the printed arithmetic.
   Misses explain themselves (`MISSED: cover -20%, ...`). A surviving
   defender inside whose range you stand **counterattacks once** - the
   `COUNTER` line prices that reply before you commit.
 - **Toolbar / keys:** `1` Attack · `2` Skill · `3` Wait · `4` Undo move ·
   `Tab` cycles skills · arrow keys move the cursor · `Enter` confirms ·
-  right-click cancels · `Esc`/`P` pause · `M` mute · `F` fullscreen.
+  right-click cancels · `Esc`/`P` pause · `M` mute · `F` fullscreen · `C` camera zoom.
 - **Focus:** skills cost Focus (shown on the toolbar). Units gain 1 Focus
   per turn, max 6.
 - **Objectives:** rout every foe, capture the gold X, survive the stated
