@@ -166,6 +166,51 @@
     return 'COUNTER: none (' + (pv.counterReason || 'no counter') + ')';
   };
 
+  // Enemy forecast against one focus unit: the exact preview damage the
+  // enemy would deal if it can move into range in the coming enemy phase
+  // (THIS TURN) or the one after (NEXT TURN). 0 means it cannot reach yet.
+  // Reach uses move budget + chained attack range; terrain blocking can
+  // only make the real threat smaller, never bigger than printed.
+  EL.enemyForecast = function (state, enemy, focus) {
+    if (!enemy || !focus || !enemy.alive || !focus.alive) return null;
+    var pv = EL.computePreview(state, enemy, focus, null, null, { skipCounter: true });
+    var dist = EL.manhattan(enemy.x, enemy.y, focus.x, focus.y);
+    var range = EL.attackRangeOf(enemy, state);
+    var move = EL.moveBudget(enemy);
+    var canThis = dist <= move + range.max;
+    var canNext = dist <= move * 2 + range.max;
+    return {
+      enemy: enemy, focus: focus, dist: dist, dmg: pv.dmg, hit: pv.hit,
+      crit: pv.crit, chain: pv.aChain,
+      thisTurn: canThis ? pv.dmg : 0,
+      nextTurn: canNext ? pv.dmg : 0,
+      canThis: canThis, canNext: canNext
+    };
+  };
+
+  // Danger tiles: every tile any living enemy can strike in the coming
+  // enemy phase (reachable move tiles expanded by its attack ring).
+  // Returned as a Set of "x,y" keys for the board renderer.
+  EL.dangerTiles = function (state) {
+    var danger = new Set();
+    state.units.forEach(function (u) {
+      if (!u.alive || u.team !== 'enemy') return;
+      var range = EL.attackRangeOf(u, state);
+      var reach = EL.computeReach(state, u);
+      var from = EL.reachableTiles(state, u, reach);
+      from.push({ x: u.x, y: u.y });
+      from.forEach(function (t) {
+        for (var y = Math.max(0, t.y - range.max); y <= Math.min(state.map.h - 1, t.y + range.max); y++) {
+          for (var x = Math.max(0, t.x - range.max); x <= Math.min(state.map.w - 1, t.x + range.max); x++) {
+            var d = EL.manhattan(t.x, t.y, x, y);
+            if (d >= range.min && d <= range.max) danger.add(x + ',' + y);
+          }
+        }
+      });
+    });
+    return danger;
+  };
+
   EL.missReason = function (pv) {
     var bits = [];
     if (pv.coverPenalty) bits.push('cover -' + pv.coverPenalty + '%');
@@ -293,6 +338,14 @@
     result.hit = true;
     result.crit = isCrit;
     result.dmg = dmg;
+    var chainPart = null;
+    pv.dmgParts.forEach(function (part) { if (part.label === 'chain') chainPart = part.val; });
+    result.chainDmg = chainPart || 0;
+    if (attacker.team === 'player' && result.chainDmg > 0) {
+      state.stats.chainDmg = (state.stats.chainDmg || 0) + result.chainDmg;
+      state.stats.chainHits = (state.stats.chainHits || 0) + 1;
+      state.stats.chainPeak = Math.max(state.stats.chainPeak || 0, pv.aChain);
+    }
     applyDamage(state, defender, dmg, attacker);
     result.killed = !defender.alive;
     if (attacker.team === 'player') attacker.xp = (attacker.xp || 0) + 12;

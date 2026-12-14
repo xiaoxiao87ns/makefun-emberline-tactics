@@ -34,7 +34,7 @@
       rng: EL.makeRng(seed || 1),
       seed: seed || 1,
       log: [],
-      stats: { attacksMade: 0, hitsLanded: 0, dmgDealt: 0, dmgTaken: 0, unitsLost: 0, healsDone: 0 },
+      stats: { attacksMade: 0, hitsLanded: 0, dmgDealt: 0, dmgTaken: 0, unitsLost: 0, healsDone: 0, chainDmg: 0, chainHits: 0, chainPeak: 0 },
       paused: false, muted: false,
       captureProgress: 0
     };
@@ -105,6 +105,8 @@
       result: state.result, grade: grade, turns: state.turn,
       dmgDealt: total.dmgDealt, dmgTaken: total.dmgTaken,
       accuracy: acc, unitsLost: total.unitsLost,
+      chainDmg: total.chainDmg || 0, chainHits: total.chainHits || 0,
+      chainPeak: total.chainPeak || 0,
       survivors: EL.aliveUnits(state, 'player').length,
       mapName: state.map.name
     };

@@ -39,7 +39,7 @@
     ctx.fillText('EMBERLINE TACTICS', 640, 76);
     ctx.font = 'bold 20px sans-serif';
     ctx.fillStyle = '#ffb03e';
-    ctx.fillText('Light the relays. Break the chain. Rout the Ember Court.', 640, 108);
+    ctx.fillText('Chained units strike harder: hold the beacon.', 640, 108);
 
     // roster counts panel
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
@@ -47,7 +47,7 @@
     ctx.strokeStyle = '#8a6a3b'; ctx.stroke();
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 20px sans-serif';
-    ctx.fillText(EL.TITLE_LINE.replace('Emberline Tactics: ', ''), 640, 162);
+    ctx.fillText(EL.TITLE_LINE.split('· ').slice(1).join('· '), 640, 162);
 
     EL.mapSelectButtons = [];
     var cols = 4, bw = 282, bh = 168, gapx = 24, gapy = 22;
@@ -69,15 +69,62 @@
       ctx.font = '16px sans-serif';
       ctx.fillStyle = unlocked ? '#ffb03e' : '#6e6658';
       ctx.fillText(m.objectiveText, cx + 16, cy2 + 62);
+      // campaign atlas thumbnail: real terrain grid, beacons, capture, boss
+      var data = EL.buildMapData(m);
+      var tw = 132, th = 84, tx = cx + bw - tw - 14, ty = cy2 + 66;
+      var cellW = tw / data.w, cellH = th / data.h;
+      data.tiles.forEach(function (tile) {
+        ctx.fillStyle = EL.TERRAINS[tile.terrain].base;
+        ctx.fillRect(tx + tile.x * cellW, ty + tile.y * cellH, cellW - 0.5, cellH - 0.5);
+      });
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1.5;
+      ctx.strokeRect(tx, ty, tw, th);
+      data.beacons.forEach(function (b) {
+        ctx.fillStyle = '#ff9a1d';
+        ctx.beginPath(); ctx.arc(tx + (b.x + 0.5) * cellW, ty + (b.y + 0.5) * cellH, 4, 0, 6.29); ctx.fill();
+        ctx.strokeStyle = '#ffd23e'; ctx.stroke();
+      });
+      if (data.capture) {
+        ctx.strokeStyle = '#ffd23e'; ctx.lineWidth = 2;
+        var qx = tx + (data.capture.x + 0.5) * cellW, qy = ty + (data.capture.y + 0.5) * cellH;
+        ctx.beginPath();
+        ctx.moveTo(qx - 4, qy - 4); ctx.lineTo(qx + 4, qy + 4);
+        ctx.moveTo(qx + 4, qy - 4); ctx.lineTo(qx - 4, qy + 4);
+        ctx.stroke();
+      }
+      m.foes.forEach(function (f) {
+        var foe = EL.ENEMY_BY_ID[f[0]];
+        ctx.fillStyle = foe && foe.boss ? '#ff2020' : 'rgba(120,20,20,0.85)';
+        ctx.beginPath();
+        ctx.arc(tx + (f[1] + 0.5) * cellW, ty + (f[2] + 0.5) * cellH, foe && foe.boss ? 5 : 2.6, 0, 6.29);
+        ctx.fill();
+      });
+      m.players.forEach(function (pl) {
+        ctx.fillStyle = '#00e5ff';
+        ctx.beginPath();
+        ctx.arc(tx + (pl[1] + 0.5) * cellW, ty + (pl[2] + 0.5) * cellH, 2.6, 0, 6.29);
+        ctx.fill();
+      });
       ctx.fillStyle = unlocked ? '#cfd8ff' : '#6e6658';
       ctx.font = '15px sans-serif';
       ctx.fillText(m.players.length + ' units vs ' + m.foes.length + ' foes', cx + 16, cy2 + 88);
       var kinds = {};
-      m.foes.forEach(function (f) { kinds[f[0]] = true; });
+      var bossNames = [];
+      m.foes.forEach(function (f) {
+        kinds[f[0]] = true;
+        if (EL.ENEMY_BY_ID[f[0]] && EL.ENEMY_BY_ID[f[0]].boss) bossNames.push(EL.ENEMY_BY_ID[f[0]].name);
+      });
+      var bossName = bossNames.length > 1 ? bossNames.length + ' BOSSES'
+        : bossNames.length ? bossNames[0].split(' ').slice(-1)[0].toUpperCase() : '';
       ctx.fillText(Object.keys(kinds).length + ' enemy kinds', cx + 16, cy2 + 110);
+      if (bossName) {
+        ctx.fillStyle = '#ff7a5e';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.fillText(bossNames.length > 1 ? bossName : 'BOSS: ' + bossName, cx + 16, cy2 + 130);
+      }
       ctx.font = 'bold 16px sans-serif';
       ctx.fillStyle = done ? '#3ee06e' : unlocked ? '#27e0ff' : '#6e6658';
-      ctx.fillText(done ? 'CLEARED' : unlocked ? 'CLICK TO PLAY' : 'LOCKED', cx + 16, cy2 + 140);
+      ctx.fillText(done ? 'CLEARED' : unlocked ? 'CLICK TO PLAY' : 'LOCKED', cx + 16, cy2 + 154);
       if (unlocked) EL.mapSelectButtons.push({ mapId: m.id, x: cx, y: cy2, w: bw, h: bh });
     });
 
@@ -125,6 +172,7 @@
     var rows = [
       ['Turns taken', audit.turns],
       ['Damage dealt', audit.dmgDealt],
+      ['Chain bonus damage', '+' + (audit.chainDmg || 0) + ' (' + (audit.chainHits || 0) + ' hits, peak x' + (audit.chainPeak || 0) + ')'],
       ['Damage taken', audit.dmgTaken],
       ['Hit accuracy', audit.accuracy + '%'],
       ['Units lost', audit.unitsLost],
@@ -132,7 +180,7 @@
     ];
     ctx.font = '22px sans-serif';
     rows.forEach(function (r, i) {
-      var ry = y + 150 + i * 40;
+      var ry = y + 142 + i * 37;
       ctx.textAlign = 'left';
       ctx.fillStyle = '#cfd8ff';
       ctx.fillText(r[0], x + 60, ry);

@@ -109,7 +109,7 @@
   EL.TITLE_COUNTS = {
     maps: 8, classes: 12, skills: 36, foes: 14, bosses: 3, terrains: 6
   };
-  EL.TITLE_LINE = 'Emberline Tactics: 8 maps · 12 classes · 36 skills · 14 foes · 3 bosses · 6 terrains';
+  EL.TITLE_LINE = 'Emberline Tactics — chained units strike harder: hold the beacon · 8 maps · 12 classes · 36 skills · 14 foes · 3 bosses';
   EL.FOOTER_LINE = EL.TITLE_LINE;
 
   EL.classOf = function (unit) {

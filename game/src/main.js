@@ -19,11 +19,59 @@
     pops: [], tweens: [], unitPositions: {},
     hitStopMs: 0, shake: 0, fx: [], streaks: [],
     enemyQueue: [], enemyTimer: 0,
-    cursorTile: { x: 5, y: 4 }
+    cursorTile: { x: 5, y: 4 },
+    camera: null, cameraFull: false,
+    dangerCache: { sig: '', tiles: null }, forecastCache: { sig: '', list: null }
   };
   EL.app = app;
 
-  function layout() { return EL.boardLayout(app.state.map); }
+  function layout() { return EL.boardLayout(app.state.map, app.cameraFull ? null : app.camera); }
+
+  // Camera: crop about 8x6 tiles around the current unit, its target and
+  // the nearest beacon. Only recenters when a focus point leaves frame.
+  app.frameCamera = function (points, force) {
+    if (!app.state) return;
+    var map = app.state.map;
+    var cw = Math.min(8, map.w), ch = Math.min(6, map.h);
+    var pts = (points || []).filter(function (pt) { return pt; });
+    if (!pts.length) pts = [{ x: Math.floor(map.w / 2), y: Math.floor(map.h / 2) }];
+    if (!force && app.camera &&
+        pts.every(function (pt) {
+          return pt.x >= app.camera.x && pt.x < app.camera.x + cw &&
+                 pt.y >= app.camera.y && pt.y < app.camera.y + ch;
+        })) return;
+    var minX = Math.min.apply(null, pts.map(function (pt) { return pt.x; }));
+    var maxX = Math.max.apply(null, pts.map(function (pt) { return pt.x; }));
+    var minY = Math.min.apply(null, pts.map(function (pt) { return pt.y; }));
+    var maxY = Math.max.apply(null, pts.map(function (pt) { return pt.y; }));
+    var cx = Math.round((minX + maxX) / 2 - cw / 2 + 0.5);
+    var cy = Math.round((minY + maxY) / 2 - ch / 2 + 0.5);
+    cx = Math.max(0, Math.min(map.w - cw, Math.min(cx, minX)));
+    cy = Math.max(0, Math.min(map.h - ch, Math.min(cy, minY)));
+    if (maxX >= cx + cw) cx = Math.max(0, Math.min(map.w - cw, maxX - cw + 1));
+    if (maxY >= cy + ch) cy = Math.max(0, Math.min(map.h - ch, maxY - ch + 1));
+    app.camera = { x: cx, y: cy, w: cw, h: ch };
+  };
+  app.focusPoints = function (extra) {
+    var pts = [];
+    if (app.selected) pts.push(app.selected);
+    if (app.preview) pts.push(app.preview.defender);
+    if (extra) pts.push(extra);
+    if (app.state && app.selected) {
+      var best = null, bestD = 1e9;
+      app.state.beacons.forEach(function (b) {
+        if (b.hp <= 0) return;
+        var d = EL.manhattan(app.selected.x, app.selected.y, b.x, b.y);
+        if (d < bestD) { bestD = d; best = b; }
+      });
+      if (best) pts.push(best);
+    }
+    return pts;
+  };
+  app.onCameraKey = function () {
+    app.cameraFull = !app.cameraFull;
+    app.message = app.cameraFull ? 'Full-map camera (C to zoom back).' : 'Action camera 8x6 (C for full map).';
+  };
   function tileCenterPx(x, y) { var l = layout(); return EL.tileCenter(l, x, y); }
 
   app.addPop = function (x, y, text, color, big, crit) {
@@ -98,6 +146,11 @@
     app.hitStopMs = 0; app.shake = 0; app.fx = []; app.streaks = [];
     app.enemyQueue = []; app.enemyTimer = 0;
     app.cursorTile = { x: 5, y: 4 };
+    app.camera = null; app.cameraFull = false;
+    app.dangerCache = { sig: '', tiles: null };
+    app.forecastCache = { sig: '', list: null };
+    var firstPlayer = state.units.filter(function (u) { return u.team === 'player' && u.alive; })[0];
+    app.frameCamera(firstPlayer ? [firstPlayer] : [], true);
     app.message = 'Click a blue unit, then a blue tile. Hover an enemy to preview.';
   };
 
@@ -123,6 +176,7 @@
       app.attackSet = app.computeAttackTiles(unit, unit.x, unit.y, null, app.reach);
     }
     app.path = null;
+    app.frameCamera(app.focusPoints(unit));
     app.refreshHover();
     EL.sfx('select');
   };
@@ -161,6 +215,7 @@
       var d = EL.manhattan(sel.x, sel.y, u.x, u.y);
       if (d >= range.min && d <= range.max) {
         app.preview = EL.computePreview(st, sel, u, skill);
+        app.frameCamera(app.focusPoints(u));
       }
     }
   };
@@ -310,6 +365,7 @@
     st.units.forEach(function (u) { if (u.id === id) unit = u; });
     if (!unit || !unit.alive) return;
     var plan = EL.planEnemyTurn(st, unit);
+    app.frameCamera([unit, plan.target]);
     var finish = function () {
       var res = EL.executeEnemyPlan(st, plan);
       if (res) {
@@ -588,6 +644,7 @@
       y: Math.max(0, Math.min(app.state.map.h - 1, t.y + dy))
     };
     app.hoverTile = app.cursorTile;
+    app.frameCamera([app.cursorTile, app.selected]);
     app.refreshHover();
   };
 
@@ -703,9 +760,26 @@
     if (app.attackSet && app.selected && !app.selected.acted) {
       attackSet = new Set(Object.keys(app.attackSet));
     }
+    var sig = st.turn + '|' + st.phase + '|' + st.units.map(function (u) {
+      return u.id + ':' + u.x + ',' + u.y + ',' + u.hp + ',' + (u.alive ? 1 : 0);
+    }).join(';') + '|' + st.beacons.map(function (b) { return b.hp; }).join(',');
+    if (app.dangerCache.sig !== sig) {
+      app.dangerCache = { sig: sig, tiles: EL.dangerTiles(st) };
+    }
+    var focus = app.selected || st.units.filter(function (u) { return u.team === 'player' && u.alive; })[0];
+    var fsig = sig + '|' + (focus ? focus.id : '');
+    if (app.forecastCache.sig !== fsig) {
+      app.forecastCache = {
+        sig: fsig,
+        list: focus ? st.units.filter(function (u) { return u.team === 'enemy' && u.alive; })
+          .map(function (e) { return EL.enemyForecast(st, e, focus); }).filter(Boolean) : []
+      };
+    }
     EL.drawBoard(ctx, {
       state: st, layout: lay, time: app.time,
       reach: reachSet, attackTiles: attackSet,
+      dangerTiles: app.dangerCache.tiles,
+      forecasts: app.forecastCache.list,
       path: app.path, hover: app.hoverTile,
       selected: app.selected,
       previewTarget: app.preview ? app.preview.defender : null,
@@ -713,7 +787,7 @@
     });
     EL.drawStreaks(ctx, app.streaks, lay);
     EL.drawImpactFx(ctx, app.fx, lay);
-    EL.drawTopBar(ctx, st);
+    EL.drawTopBar(ctx, st, app.selected);
     EL.drawPanel(ctx, st, {
       selected: app.selected, hoverUnit: app.hoverUnit,
       preview: app.preview, modeText: modeText(),
@@ -755,6 +829,7 @@
       out.selected = app.selected ? app.selected.id : null;
       out.mode = app.mode;
       out.preview = app.preview ? EL.previewLine(app.preview) : null;
+      out.camera = app.cameraFull ? 'full' : app.camera;
     }
     return JSON.stringify(out);
   };

@@ -6,26 +6,43 @@
   'use strict';
   var EL = g.EL = g.EL || {};
 
-  EL.BOARD_AREA = { x: 12, y: 56, w: 744, h: 552 };
+  EL.BOARD_AREA = { x: 12, y: 100, w: 744, h: 552 };
 
-  EL.boardLayout = function (map) {
+  // Camera crop: about 8x6 tiles around the action so units render big.
+  // camera = {x, y, w, h} in tile coords; omitted = whole map.
+  EL.boardLayout = function (map, camera) {
     var area = EL.BOARD_AREA;
-    var tile = Math.floor(Math.min(area.w / map.w, area.h / map.h));
-    var bw = tile * map.w, bh = tile * map.h;
+    var cam = camera || { x: 0, y: 0, w: map.w, h: map.h };
+    var cw = Math.max(1, Math.min(map.w, cam.w || map.w));
+    var ch = Math.max(1, Math.min(map.h, cam.h || map.h));
+    var cx = Math.max(0, Math.min(map.w - cw, cam.x || 0));
+    var cy = Math.max(0, Math.min(map.h - ch, cam.y || 0));
+    var tile = Math.floor(Math.min(area.w / cw, area.h / ch));
+    var bw = tile * cw, bh = tile * ch;
     return {
       tile: tile,
       ox: area.x + Math.floor((area.w - bw) / 2),
-      oy: area.y + Math.floor((area.h - bh) / 2)
+      oy: area.y + Math.floor((area.h - bh) / 2),
+      camX: cx, camY: cy, camW: cw, camH: ch
     };
   };
   EL.tileCenter = function (layout, x, y) {
-    return { cx: layout.ox + x * layout.tile + layout.tile / 2, cy: layout.oy + y * layout.tile + layout.tile / 2 };
+    return {
+      cx: layout.ox + (x - layout.camX) * layout.tile + layout.tile / 2,
+      cy: layout.oy + (y - layout.camY) * layout.tile + layout.tile / 2
+    };
   };
   EL.pixelToTile = function (layout, map, px, py) {
-    var x = Math.floor((px - layout.ox) / layout.tile);
-    var y = Math.floor((py - layout.oy) / layout.tile);
-    if (x < 0 || y < 0 || x >= map.w || y >= map.h) return null;
+    var x = layout.camX + Math.floor((px - layout.ox) / layout.tile);
+    var y = layout.camY + Math.floor((py - layout.oy) / layout.tile);
+    if (x < layout.camX || y < layout.camY ||
+        x >= layout.camX + layout.camW || y >= layout.camY + layout.camH ||
+        x < 0 || y < 0 || x >= map.w || y >= map.h) return null;
     return { x: x, y: y };
+  };
+  EL.inCamera = function (layout, x, y) {
+    return x >= layout.camX - 0.6 && y >= layout.camY - 0.6 &&
+      x < layout.camX + layout.camW - 0.4 && y < layout.camY + layout.camH - 0.4;
   };
 
   function drawTileDecor(ctx, tile, px, py, t) {
@@ -96,29 +113,29 @@
     var pulse = 0.5 + 0.5 * Math.sin(time * 0.005 + beacon.x);
     ctx.save();
     // glow pool
-    var grad = ctx.createRadialGradient(c.cx, c.cy, t * 0.1, c.cx, c.cy, t * 0.85);
-    grad.addColorStop(0, 'rgba(255,170,40,' + (0.35 + pulse * 0.25) + ')');
+    var grad = ctx.createRadialGradient(c.cx, c.cy, t * 0.1, c.cx, c.cy, t * 1.2);
+    grad.addColorStop(0, 'rgba(255,170,40,' + (0.5 + pulse * 0.3) + ')');
     grad.addColorStop(1, 'rgba(255,170,40,0)');
     ctx.fillStyle = grad;
-    ctx.beginPath(); ctx.arc(c.cx, c.cy, t * 0.85, 0, 6.29); ctx.fill();
+    ctx.beginPath(); ctx.arc(c.cx, c.cy, t * 1.2, 0, 6.29); ctx.fill();
     // crystal obelisk
     ctx.fillStyle = '#3a2a18';
-    ctx.fillRect(c.cx - t * 0.22, c.cy + t * 0.28, t * 0.44, t * 0.14);
+    ctx.fillRect(c.cx - t * 0.3, c.cy + t * 0.34, t * 0.6, t * 0.17);
     ctx.fillStyle = '#ff9a1d';
     ctx.strokeStyle = '#241a12';
     ctx.lineWidth = Math.max(1.5, t * 0.04);
     ctx.beginPath();
-    ctx.moveTo(c.cx - t * 0.2, c.cy + t * 0.3);
-    ctx.lineTo(c.cx - t * 0.08, c.cy - t * 0.28);
-    ctx.lineTo(c.cx + t * 0.06, c.cy - t * 0.52);
-    ctx.lineTo(c.cx + t * 0.2, c.cy - t * 0.1);
-    ctx.lineTo(c.cx + t * 0.16, c.cy + t * 0.3);
+    ctx.moveTo(c.cx - t * 0.28, c.cy + t * 0.36);
+    ctx.lineTo(c.cx - t * 0.11, c.cy - t * 0.38);
+    ctx.lineTo(c.cx + t * 0.08, c.cy - t * 0.72);
+    ctx.lineTo(c.cx + t * 0.28, c.cy - t * 0.14);
+    ctx.lineTo(c.cx + t * 0.22, c.cy + t * 0.36);
     ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#ffe9a8';
     ctx.beginPath();
-    ctx.moveTo(c.cx + t * 0.01, c.cy - t * 0.05);
-    ctx.lineTo(c.cx + t * 0.06, c.cy - t * 0.42);
-    ctx.lineTo(c.cx + t * 0.12, c.cy - t * 0.08);
+    ctx.moveTo(c.cx + t * 0.01, c.cy - t * 0.07);
+    ctx.lineTo(c.cx + t * 0.08, c.cy - t * 0.58);
+    ctx.lineTo(c.cx + t * 0.17, c.cy - t * 0.11);
     ctx.closePath(); ctx.fill();
     ctx.restore();
     // HP pips
@@ -126,7 +143,7 @@
     for (var i = 0; i < beacon.maxHp; i++) {
       ctx.fillStyle = i < beacon.hp ? '#ffd23e' : 'rgba(40,30,10,0.6)';
       ctx.beginPath();
-      ctx.arc(c.cx - t * 0.18 + i * t * 0.18, c.cy - t * 0.62, t * 0.07, 0, 6.29);
+      ctx.arc(c.cx - t * 0.2 + i * t * 0.2, c.cy - t * 0.84, t * 0.085, 0, 6.29);
       ctx.fill();
     }
     ctx.restore();
@@ -139,14 +156,14 @@
     // board backdrop
     ctx.save();
     ctx.fillStyle = '#2b2118';
-    ctx.fillRect(layout.ox - 6, layout.oy - 6, map.w * t + 12, map.h * t + 12);
+    ctx.fillRect(layout.ox - 6, layout.oy - 6, layout.camW * t + 12, layout.camH * t + 12);
     ctx.restore();
 
-    for (var y = 0; y < map.h; y++) {
-      for (var x = 0; x < map.w; x++) {
+    for (var y = layout.camY; y < layout.camY + layout.camH; y++) {
+      for (var x = layout.camX; x < layout.camX + layout.camW; x++) {
         var tile = map.tiles[y * map.w + x];
         var td = EL.TERRAINS[tile.terrain];
-        var px = layout.ox + x * t, py = layout.oy + y * t;
+        var px = layout.ox + (x - layout.camX) * t, py = layout.oy + (y - layout.camY) * t;
         ctx.fillStyle = td.base;
         ctx.fillRect(px, py, t, t);
         // height shading: higher = lighter top edge + step shadow at bottom
@@ -170,7 +187,7 @@
     }
 
     // capture point marker (big, unmissable)
-    if (map.capture) {
+    if (map.capture && EL.inCamera(layout, map.capture.x, map.capture.y)) {
       var cp = EL.tileCenter(layout, map.capture.x, map.capture.y);
       ctx.save();
       ctx.strokeStyle = '#ffd23e';
@@ -188,13 +205,31 @@
       ctx.restore();
     }
 
+    // danger tiles: red wash + hatch where an enemy can strike next phase
+    if (view.dangerTiles) {
+      ctx.save();
+      view.dangerTiles.forEach(function (key) {
+        var p = key.split(','); var dx = +p[0], dy = +p[1];
+        if (!EL.inCamera(layout, dx, dy)) return;
+        var px2 = layout.ox + (dx - layout.camX) * t, py2 = layout.oy + (dy - layout.camY) * t;
+        ctx.fillStyle = 'rgba(255,32,32,0.20)';
+        ctx.fillRect(px2, py2, t, t);
+        ctx.strokeStyle = 'rgba(255,32,32,0.38)';
+        ctx.lineWidth = Math.max(1.5, t * 0.03);
+        ctx.beginPath();
+        ctx.moveTo(px2 + 3, py2 + t - 3); ctx.lineTo(px2 + t - 3, py2 + 3);
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+
     // range overlays (translucent)
     if (view.attackTiles) {
       ctx.save();
       ctx.fillStyle = 'rgba(255,60,40,0.20)';
       view.attackTiles.forEach(function (key) {
         var p = key.split(','); var ax = +p[0], ay = +p[1];
-        ctx.fillRect(layout.ox + ax * t, layout.oy + ay * t, t, t);
+        if (EL.inCamera(layout, ax, ay)) ctx.fillRect(layout.ox + (ax - layout.camX) * t, layout.oy + (ay - layout.camY) * t, t, t);
       });
       ctx.restore();
     }
@@ -203,28 +238,44 @@
       ctx.fillStyle = 'rgba(40,180,255,0.28)';
       view.reach.forEach(function (key) {
         var p = key.split(','); var rx = +p[0], ry = +p[1];
-        ctx.fillRect(layout.ox + rx * t + 2, layout.oy + ry * t + 2, t - 4, t - 4);
+        if (EL.inCamera(layout, rx, ry)) ctx.fillRect(layout.ox + (rx - layout.camX) * t + 2, layout.oy + (ry - layout.camY) * t + 2, t - 4, t - 4);
       });
       ctx.restore();
     }
 
     // beacons (entities above tiles, below units)
-    state.beacons.forEach(function (b) { if (b.hp > 0) drawBeacon(ctx, b, layout, view.time || 0); });
+    state.beacons.forEach(function (b) { if (b.hp > 0 && EL.inCamera(layout, b.x, b.y)) drawBeacon(ctx, b, layout, view.time || 0); });
 
     // chain links: glowing lines beacon->unit and unit->unit
     var chain = EL.computeChain(state);
     ctx.save();
     ctx.lineCap = 'round';
     chain.links.forEach(function (l) {
+      if (!EL.inCamera(layout, l.ax, l.ay) && !EL.inCamera(layout, l.bx, l.by)) return;
       var a = EL.tileCenter(layout, l.ax, l.ay), b = EL.tileCenter(layout, l.bx, l.by);
-      ctx.strokeStyle = 'rgba(255,150,20,0.85)';
-      ctx.lineWidth = Math.max(2, t * 0.06);
-      ctx.setLineDash([t * 0.18, t * 0.12]);
-      ctx.lineDashOffset = -(view.time || 0) * 0.05;
-      ctx.beginPath(); ctx.moveTo(a.cx, a.cy - t * 0.1); ctx.lineTo(b.cx, b.cy - t * 0.1); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,230,150,0.9)';
-      ctx.lineWidth = Math.max(1, t * 0.025);
-      ctx.beginPath(); ctx.moveTo(a.cx, a.cy - t * 0.1); ctx.lineTo(b.cx, b.cy - t * 0.1); ctx.stroke();
+      var ay2 = a.cy - t * 0.18, by2 = b.cy - t * 0.18;
+      var isBeaconLink = l.kind === 'beacon';
+      var emphasized = (view.selected && l.bx === view.selected.x && l.by === view.selected.y) ||
+        (view.previewTarget && l.bx === view.previewTarget.x && l.by === view.previewTarget.y);
+      if (!emphasized) ctx.globalAlpha = 0.45;
+      ctx.setLineDash([]);
+      ctx.strokeStyle = isBeaconLink ? 'rgba(255,120,10,0.38)' : 'rgba(255,150,20,0.16)';
+      ctx.lineWidth = isBeaconLink ? Math.max(5, t * 0.17) : Math.max(2, t * 0.05);
+      ctx.beginPath(); ctx.moveTo(a.cx, ay2); ctx.lineTo(b.cx, by2); ctx.stroke();
+      ctx.strokeStyle = isBeaconLink ? 'rgba(255,150,20,0.95)' : 'rgba(255,170,60,0.35)';
+      ctx.lineWidth = isBeaconLink ? Math.max(3, t * 0.095) : Math.max(1.5, t * 0.035);
+      ctx.setLineDash([t * 0.2, t * 0.11]);
+      ctx.lineDashOffset = -(view.time || 0) * 0.06;
+      ctx.beginPath(); ctx.moveTo(a.cx, ay2); ctx.lineTo(b.cx, by2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = isBeaconLink ? 'rgba(255,240,180,0.98)' : 'rgba(255,240,180,0.30)';
+      ctx.lineWidth = isBeaconLink ? Math.max(1.5, t * 0.04) : 1;
+      ctx.beginPath(); ctx.moveTo(a.cx, ay2); ctx.lineTo(b.cx, by2); ctx.stroke();
+      ctx.fillStyle = '#ffd23e';
+      [a, b].forEach(function (pt) {
+        ctx.beginPath(); ctx.arc(pt.cx, pt.cy - t * 0.18, Math.max(3, t * 0.055), 0, 6.29); ctx.fill();
+      });
+      ctx.globalAlpha = 1;
     });
     ctx.setLineDash([]);
     ctx.restore();
@@ -253,7 +304,7 @@
       ctx.save();
       ctx.strokeStyle = 'rgba(255,46,46,0.95)';
       ctx.lineWidth = Math.max(2, t * 0.06);
-      u.phase2Spawns.forEach(function (sp) {
+      u.phase2Spawns.forEach(function (sp) { if (!EL.inCamera(layout, sp.x, sp.y)) return;
         var c = EL.tileCenter(layout, sp.x, sp.y);
         ctx.beginPath();
         ctx.ellipse(c.cx, c.cy + t * 0.3, t * 0.34, t * 0.13, 0, 0, 6.29);
@@ -267,20 +318,21 @@
     sorted.forEach(function (u) {
       if (!u.alive) return;
       var pos = (view.unitPositions && view.unitPositions[u.id]) || { x: u.x, y: u.y };
+      if (!EL.inCamera(layout, pos.x, pos.y)) return;
       var c = EL.tileCenter(layout, pos.x, pos.y);
       var isSel = view.selected && view.selected.id === u.id;
       if (isSel) {
         ctx.save();
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = Math.max(2.5, t * 0.06);
-        ctx.strokeRect(layout.ox + u.x * t + 2, layout.oy + u.y * t + 2, t - 4, t - 4);
+        ctx.strokeRect(layout.ox + (u.x - layout.camX) * t + 2, layout.oy + (u.y - layout.camY) * t + 2, t - 4, t - 4);
         ctx.restore();
       }
-      EL.drawUnit(ctx, u, c.cx, c.cy, t, { time: view.time || 0, ghost: !!view.ghost });
+      EL.drawUnit(ctx, u, c.cx, c.cy, t, { time: view.time || 0, ghost: !!view.ghost, scale: (u.def.boss ? 1.28 : 1) * (isSel ? 1.08 : 1) });
     });
 
     // threat marker on previewed enemy: big arrow + label, never center-covering
-    if (view.previewTarget && view.previewTarget.alive) {
+    if (view.previewTarget && view.previewTarget.alive && !view.forecasts) {
       var pt = EL.tileCenter(layout, view.previewTarget.x, view.previewTarget.y);
       ctx.save();
       ctx.fillStyle = '#ff2020';
@@ -303,12 +355,38 @@
       ctx.restore();
     }
 
+    // enemy forecast pills: THIS TURN / NEXT TURN damage vs the focus unit
+    if (view.forecasts) {
+      view.forecasts.forEach(function (fc) {
+        var e = fc.enemy;
+        if (!e.alive || !EL.inCamera(layout, e.x, e.y)) return;
+        var c = EL.tileCenter(layout, e.x, e.y);
+        var pw = Math.max(112, t * 1.28), ph = Math.max(42, t * 0.5);
+        var px3 = Math.max(layout.ox + 2, Math.min(layout.ox + layout.camW * t - pw - 2, c.cx - pw / 2));
+        var py3 = Math.max(layout.oy + 2, c.cy - t * 1.8);
+        ctx.save();
+        ctx.fillStyle = fc.thisTurn > 0 ? 'rgba(90,8,8,0.92)' : 'rgba(20,16,12,0.88)';
+        ctx.strokeStyle = fc.thisTurn > 0 ? '#ff4040' : '#ffb03e';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(px3, py3, pw, ph, 8); else ctx.rect(px3, py3, pw, ph);
+        ctx.fill(); ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.font = 'bold ' + Math.max(15, t * 0.19) + 'px sans-serif';
+        ctx.fillStyle = fc.thisTurn > 0 ? '#ffffff' : '#cfd8ff';
+        ctx.fillText('THIS TURN -' + fc.thisTurn, px3 + pw / 2, py3 + ph * 0.42);
+        ctx.fillStyle = '#ffb03e';
+        ctx.fillText('NEXT TURN -' + fc.nextTurn, px3 + pw / 2, py3 + ph * 0.84);
+        ctx.restore();
+      });
+    }
+
     // hover cursor
     if (view.hover) {
       ctx.save();
       ctx.strokeStyle = 'rgba(255,255,255,0.9)';
       ctx.lineWidth = 2;
-      ctx.strokeRect(layout.ox + view.hover.x * t + 1.5, layout.oy + view.hover.y * t + 1.5, t - 3, t - 3);
+      if (EL.inCamera(layout, view.hover.x, view.hover.y)) ctx.strokeRect(layout.ox + (view.hover.x - layout.camX) * t + 1.5, layout.oy + (view.hover.y - layout.camY) * t + 1.5, t - 3, t - 3);
       ctx.restore();
     }
   };

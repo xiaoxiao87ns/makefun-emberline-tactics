@@ -6,7 +6,7 @@
   'use strict';
   var EL = g.EL = g.EL || {};
 
-  EL.PANEL = { x: 764, y: 8, w: 508, h: 600 };
+  EL.PANEL = { x: 764, y: 100, w: 508, h: 564 };
   EL.FOOTER_Y = 672;
   EL.hudButtons = [];
 
@@ -20,23 +20,50 @@
     ctx.closePath();
   }
 
-  EL.drawTopBar = function (ctx, state) {
+  // Top bar: map + objective + phase on row one, the turn-order icon
+  // strip across the full width on row two (selected unit ringed NOW).
+  EL.drawTopBar = function (ctx, state, selected) {
     ctx.save();
     ctx.fillStyle = '#17100a';
-    ctx.fillRect(0, 0, 1280, 48);
+    ctx.fillRect(0, 0, 1280, 92);
     ctx.fillStyle = '#ffd23e';
-    ctx.font = 'bold 24px sans-serif';
+    ctx.font = 'bold 26px sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(state.map.name, 14, 32);
+    ctx.fillText(state.map.name, 14, 34);
     ctx.font = 'bold 19px sans-serif';
     ctx.fillStyle = '#fff';
     var obj = 'OBJECTIVE: ' + state.map.objectiveText;
     if (state.map.objective === 'survive') obj += '  (turn ' + Math.min(state.turn, state.map.turnLimit) + '/' + state.map.turnLimit + ')';
-    ctx.fillText(obj, 300, 32);
+    ctx.fillText(obj, 330, 34);
     ctx.textAlign = 'right';
     ctx.fillStyle = state.phase === 'player' ? '#27e0ff' : '#ff7a5e';
     ctx.font = 'bold 22px sans-serif';
-    ctx.fillText((state.phase === 'player' ? 'PLAYER TURN' : 'ENEMY TURN') + ' · Turn ' + state.turn, 1266, 32);
+    ctx.fillText((state.phase === 'player' ? 'PLAYER TURN' : 'ENEMY TURN') + ' · Turn ' + state.turn, 1266, 34);
+    // turn-order icon strip
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#cfd8ff';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillText('TURN ORDER', 14, 76);
+    var units = state.units.filter(function (u) { return u.alive; });
+    var chip = 42, gap = 7, cx = 128, cy = 66;
+    units.forEach(function (u) {
+      if (cx + chip > 1266) return;
+      ctx.save();
+      if ((u.team === 'player' && u.acted) || (state.phase === 'enemy' && u.team === 'player')) ctx.globalAlpha = 0.45;
+      EL.drawPortrait(ctx, u, cx + chip / 2, cy, chip - 6);
+      ctx.restore();
+      if (selected && selected.id === u.id) {
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(cx + chip / 2, cy, chip / 2 + 2, 0, 6.29); ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(cx + chip / 2 - 6, cy - chip / 2 - 7);
+        ctx.lineTo(cx + chip / 2 + 6, cy - chip / 2 - 7);
+        ctx.lineTo(cx + chip / 2, cy - chip / 2 - 1);
+        ctx.closePath(); ctx.fill();
+      }
+      cx += chip + gap;
+    });
     ctx.restore();
   };
 
@@ -85,8 +112,6 @@
     ctx.strokeStyle = '#8a6a3b'; ctx.lineWidth = 2; ctx.stroke();
     var cy = y + 16;
 
-    EL.drawTurnStrip(ctx, state, x + 12, cy, w - 24);
-    cy += 76;
 
     // objective reminder + chain status
     ctx.fillStyle = '#ffd23e';
@@ -101,6 +126,32 @@
     ctx.fillStyle = '#ffb03e';
     ctx.fillText('Ember Relay: ' + pChain + ' of your units chained to a beacon', x + 16, cy + 18);
     cy += 28;
+    // big CHAINED badge for the focus unit, arithmetic aligned with preview
+    var focusChain = 0;
+    var focusUnit = view.selected || view.previewTarget || view.hoverUnit;
+    if (focusUnit) focusChain = chain.counts[focusUnit.id] || 0;
+    ctx.save();
+    if (focusChain > 0) {
+      ctx.fillStyle = '#c2571d';
+      rr(ctx, x + 12, cy, w - 24, 40, 9); ctx.fill();
+      ctx.strokeStyle = '#ffd23e'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('CHAINED x' + focusChain + '  =  +' + (EL.CHAIN_DMG * focusChain) + ' DMG · +' +
+        (EL.CHAIN_HIT * focusChain) + ' HIT · +1 RNG', x + w / 2, cy + 27);
+      ctx.textAlign = 'left';
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,0.07)';
+      rr(ctx, x + 12, cy, w - 24, 40, 9); ctx.fill();
+      ctx.fillStyle = '#ffb03e';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('NOT CHAINED — hold the beacon', x + w / 2, cy + 27);
+      ctx.textAlign = 'left';
+    }
+    ctx.restore();
+    cy += 50;
 
     // selected / hovered unit card
     var focus = view.previewTarget || view.selected || view.hoverUnit;
@@ -120,7 +171,7 @@
       ctx.fillStyle = '#ffb03e';
       ctx.fillText('Terrain: ' + EL.TERRAINS[tile.terrain].name + ' (height ^' + tile.h + ')' +
         (chainN ? ' · CHAINED x' + chainN : ' · not chained'), fx + 82, fy + 76);
-      cy += 92;
+      cy += 84;
     } else {
       ctx.fillStyle = '#cfd8ff';
       ctx.font = '18px sans-serif';
@@ -130,7 +181,7 @@
 
     // attack preview arithmetic, BIG (incl. the defender's COUNTER line)
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    rr(ctx, x + 12, cy, w - 24, 154, 10); ctx.fill();
+    rr(ctx, x + 12, cy, w - 24, 196, 10); ctx.fill();
     ctx.strokeStyle = '#ffb03e'; ctx.lineWidth = 1.5; ctx.stroke();
     function fitFont(text, startPx, minPx, weight) {
       var px = startPx;
@@ -149,24 +200,32 @@
       fitFont(head, 21, 15, 'bold');
       ctx.fillText(head, x + 24, cy + 30);
       var dmgLine = 'DMG ' + pv.dmg + ' = ' + EL.formatParts(pv.dmgParts);
-      fitFont(dmgLine, 25, 15, 'bold');
+      fitFont(dmgLine, 27, 15, 'bold');
       ctx.fillStyle = '#ffd23e';
-      ctx.fillText(dmgLine, x + 24, cy + 66);
+      ctx.fillText(dmgLine, x + 24, cy + 64);
       var hitLine = 'HIT ' + pv.hit + '% = ' + EL.formatParts(pv.hitParts);
-      fitFont(hitLine, 25, 15, 'bold');
+      fitFont(hitLine, 27, 15, 'bold');
       ctx.fillStyle = '#7fe8ff';
-      ctx.fillText(hitLine, x + 24, cy + 100);
-      ctx.font = 'bold 17px sans-serif';
-      ctx.fillStyle = '#ffb0a0';
-      ctx.fillText('CRIT ' + pv.crit + '% · range ' + pv.dist, x + 24, cy + 122);
+      ctx.fillText(hitLine, x + 24, cy + 98);
+      var critLine = 'CRIT ' + pv.crit + '% = ' + Math.round(pv.dmg * 1.8) + ' DMG · range ' + pv.dist;
+      fitFont(critLine, 27, 15, 'bold');
+      ctx.fillStyle = '#ff9ad5';
+      ctx.fillText(critLine, x + 24, cy + 132);
+      var chainLine = pv.aChain > 0
+        ? 'CHAIN SETTLEMENT x' + pv.aChain + ': +' + (EL.CHAIN_DMG * pv.aChain * ((pv.skill && pv.skill.chainDouble) ? 2 : 1)) +
+          ' DMG · +' + (EL.CHAIN_HIT * pv.aChain * ((pv.skill && pv.skill.chainDouble) ? 2 : 1)) + ' HIT'
+        : 'CHAIN SETTLEMENT: no beacon link';
+      fitFont(chainLine, 20, 13, 'bold');
+      ctx.fillStyle = '#ffb03e';
+      ctx.fillText(chainLine, x + 24, cy + 160);
       var counterLine = EL.counterLine(pv);
       fitFont(counterLine, 20, 13, 'bold');
       if (pv.counter) {
         ctx.strokeStyle = '#1a0d05'; ctx.lineWidth = 4;
-        ctx.strokeText(counterLine, x + 24, cy + 146);
+        ctx.strokeText(counterLine, x + 24, cy + 186);
       }
       ctx.fillStyle = pv.counter ? '#ffb03e' : '#8a93ad';
-      ctx.fillText(counterLine, x + 24, cy + 146);
+      ctx.fillText(counterLine, x + 24, cy + 186);
     } else {
       ctx.fillStyle = '#cfd8ff';
       ctx.font = '18px sans-serif';
@@ -174,7 +233,7 @@
       ctx.fillText('Every number is printed: base, skill, height,', x + 24, cy + 62);
       ctx.fillText('chain, cover and armor - no hidden math.', x + 24, cy + 90);
     }
-    cy += 166;
+    cy += 208;
 
     // mode + message line
     ctx.fillStyle = '#27e0ff';
@@ -185,9 +244,24 @@
       ctx.fillStyle = '#ffe9a8';
       ctx.font = '16px sans-serif';
       var mLines = wrapLines(ctx, view.message, w - 32, '16px sans-serif');
-      mLines.slice(0, 2).forEach(function (ln, i) { ctx.fillText(ln, x + 16, cy + 14 + i * 20); });
-      cy += 54;
+      mLines.slice(0, 2).forEach(function (ln, i) { ctx.fillText(ln, x + 16, cy + 14 + i * 19); });
+      cy += 44;
     } else cy += 10;
+
+    // enemy forecast totals against the selected unit
+    if (view.selected && view.selected.alive) {
+      var thisTotal = 0, nextTotal = 0;
+      state.units.forEach(function (u) {
+        if (u.team !== 'enemy' || !u.alive) return;
+        var fc = EL.enemyForecast(state, u, view.selected);
+        if (fc) { thisTotal += fc.thisTurn; nextTotal += fc.nextTurn; }
+      });
+      ctx.fillStyle = thisTotal > 0 ? '#ff7a5e' : '#8a93ad';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText('FORECAST vs ' + view.selected.name + ': THIS -' + thisTotal +
+        ' · NEXT -' + nextTotal, x + 16, cy + 16);
+      cy += 28;
+    }
 
     // toolbar buttons with hitboxes
     EL.hudButtons = [];
@@ -214,7 +288,7 @@
     // event log (last lines)
     ctx.textAlign = 'left';
     ctx.font = '15px sans-serif';
-    var logLines = state.log.slice(-5);
+    var logLines = state.log.slice(-3);
     logLines.forEach(function (ln, i) {
       ctx.fillStyle = i === logLines.length - 1 ? '#ffe9a8' : '#b8c0d8';
       ctx.fillText(ln.slice(0, 62), x + 16, cy + i * 21);
@@ -227,7 +301,12 @@
     ctx.fillStyle = '#17100a';
     ctx.fillRect(0, EL.FOOTER_Y, 1280, 48);
     ctx.fillStyle = '#ffd23e';
-    ctx.font = 'bold 21px sans-serif';
+    var fpx = 21;
+    ctx.font = 'bold ' + fpx + 'px sans-serif';
+    while (fpx > 12 && ctx.measureText(EL.FOOTER_LINE).width > 1240) {
+      fpx -= 1;
+      ctx.font = 'bold ' + fpx + 'px sans-serif';
+    }
     ctx.textAlign = 'center';
     ctx.fillText(EL.FOOTER_LINE, 640, EL.FOOTER_Y + 31);
     ctx.restore();

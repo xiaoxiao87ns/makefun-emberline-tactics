@@ -30,6 +30,7 @@
       if (k === 'Escape' || k === 'p' || k === 'P') { app.onPauseKey(); }
       else if (k === 'm' || k === 'M') { app.onMuteKey(); }
       else if (k === 'f' || k === 'F') { app.onFullscreenKey(); }
+      else if (k === 'c' || k === 'C') { app.onCameraKey(); }
       else if (k === 'Tab') { e.preventDefault(); app.onCycleSkill(); }
       else if (k === '1') { app.onActionKey('attack'); }
       else if (k === '2') { app.onActionKey('skill'); }
