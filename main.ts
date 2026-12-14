@@ -8,7 +8,7 @@
 // folder instead of /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
@@ -32,7 +32,29 @@ mkdirSync(outDir, { recursive: true });
 cpSync(join(repoRoot, 'game'), join(outDir, 'game'), { recursive: true });
 mkdirSync(join(outDir, 'screenshots'), { recursive: true });
 if (existsSync(join(repoRoot, 'screenshots'))) {
-  cpSync(join(repoRoot, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
+  // Copy only the screenshots named in shots.json (the submitted set, in
+  // order). Stale files from an earlier naming scheme must not leak into
+  // the output: buildDossier refuses entries over the screenshot cap, and
+  // a web-uploaded repo can carry leftovers that local deletes removed.
+  const shotsPath = join(repoRoot, 'shots.json');
+  let wanted: string[] | null = null;
+  if (existsSync(shotsPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(shotsPath, 'utf8')) as { name?: unknown }[];
+      const names = parsed.map((s) => s?.name).filter((n): n is string => typeof n === 'string');
+      if (names.length > 0) wanted = names;
+    } catch {
+      wanted = null;
+    }
+  }
+  if (wanted) {
+    for (const name of wanted) {
+      const src = join(repoRoot, 'screenshots', name);
+      if (existsSync(src)) cpSync(src, join(outDir, 'screenshots', name));
+    }
+  } else {
+    cpSync(join(repoRoot, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
+  }
 }
 
 try {
