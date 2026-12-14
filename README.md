@@ -16,9 +16,11 @@ armor - so every decision is made with the numbers on the table.
   drawn as you hover). Click an enemy in range to attack directly.
 - **Camera:** the board is cropped to about 8x6 tiles around the current
   unit, its target and the nearest beacon, so units stay big; press `C`
-  to toggle the full-map view. Red tiles are danger tiles an enemy can
-  strike in the coming enemy phase, and every visible enemy carries a
-  `THIS TURN -X / NEXT TURN -Y` forecast against your selected unit.
+  to toggle the full-map view. Blue tiles are the selected unit's move
+  range, red diamonds its attack range, and a red corner tick marks a
+  danger tile an enemy can strike in the coming enemy phase. Every visible
+  enemy carries a `THIS TURN -X / NEXT TURN -Y` forecast against your
+  selected unit, and bosses wear a nameplate.
 - **Hover an enemy** to see the exact preview: `DMG 14 = 9 base +3 height
   +4 chain -2 armor`, `HIT 85% = 90 base -20 cover +15 height ...` and a
   separate big `CRIT` line. A `CHAINED x2` badge means two linked beacons:

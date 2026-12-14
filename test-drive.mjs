@@ -100,6 +100,22 @@ check('12 shared skills', EL.SHARED_SKILLS.length === 12, String(EL.SHARED_SKILL
   check('chain settlement stats + audit row', settled);
 }
 
+// --- shot 2 staging: river capture ranges --------------------------------
+{
+  const st = EL.createBattle(5, 11);
+  const blade = st.units.find((u) => u.kind === 'blade');
+  blade.x = 3; blade.y = 4;
+  const reach = EL.computeReach(st, blade);
+  const tiles = EL.reachableTiles(st, blade, reach);
+  check('battle2 staging: capture X is in blade move range',
+    st.map.capture.x === 5 && st.map.capture.y === 4 &&
+    tiles.some((t) => t.x === 5 && t.y === 4));
+  const path = EL.pathTo(reach, blade, 5, 4);
+  check('battle2 staging: planned path ends on capture X',
+    path && path.length >= 3 && path[path.length - 1].x === 5 && path[path.length - 1].y === 4,
+    JSON.stringify(path));
+}
+
 // --- map integrity --------------------------------------------------------
 let mapsOk = true, mapsWhy = '';
 EL.MAPS.forEach((m) => {
